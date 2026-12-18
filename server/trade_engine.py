@@ -202,7 +202,7 @@ class EngineManager:
         else:
             account = await api.metatrader_account_api.create_account({
                 "name": f"lk-{uid}",
-                "type": "cloud-g2",
+                "type": "cloud-g1",
                 "login": login,
                 "password": password,      # used once, not persisted here
                 "server": server,
