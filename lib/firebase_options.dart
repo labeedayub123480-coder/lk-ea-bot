@@ -16,6 +16,8 @@ class DefaultFirebaseOptions {
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
         return android;
+      case TargetPlatform.iOS:
+        return ios;
       default:
         throw UnsupportedError(
           'This build targets Android only. '
@@ -30,5 +32,14 @@ class DefaultFirebaseOptions {
     messagingSenderId: '118580688823',
     projectId: 'lk-ea-bot',
     storageBucket: 'lk-ea-bot.firebasestorage.app',
+  );
+
+  static const FirebaseOptions ios = FirebaseOptions(
+    apiKey: 'AIzaSyBHbq7Is9o2mtGz2eHqyBX-E5XvDkagQnc',
+    appId: '1:118580688823:ios:e2a43445fc65cdfeaa1a32',
+    messagingSenderId: '118580688823',
+    projectId: 'lk-ea-bot',
+    storageBucket: 'lk-ea-bot.firebasestorage.app',
+    iosBundleId: 'com.lkeabot.lkEaBot',
   );
 }
