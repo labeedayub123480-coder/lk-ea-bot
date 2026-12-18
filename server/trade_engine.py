@@ -187,18 +187,31 @@ class EngineManager:
     async def connect_account(self, uid: str, server: str, login: str,
                               password: str, platform: str) -> str:
         api = await self._ensure_api()
-        account = await api.metatrader_account_api.create_account({
-            "name": f"lk-{uid}",
-            "type": "cloud",
-            "login": login,
-            "password": password,          # used once, not persisted here
-            "server": server,
-            "platform": platform,
-            "magic": 777,
-            "region": settings.METAAPI_REGION,
-        })
+        # Reuse an existing MetaApi account for this login/server if present.
+        account = None
+        for a in await api.metatrader_account_api.get_accounts_with_infinite_scroll_pagination():
+            if str(a.login) == str(login) and a.server == server:
+                account = a
+                break
+        if account is not None:
+            await account.update({"name": f"lk-{uid}", "password": password,
+                                  "server": server, "magic": 777})
+            if account.state == "DEPLOYED":
+                await account.undeploy()
+                await account.wait_undeployed()
+        else:
+            account = await api.metatrader_account_api.create_account({
+                "name": f"lk-{uid}",
+                "type": "cloud-g2",
+                "login": login,
+                "password": password,      # used once, not persisted here
+                "server": server,
+                "platform": platform,
+                "magic": 777,
+                "reliability": "regular",
+            })
         await account.deploy()
-        await account.wait_connected()
+        await account.wait_connected(timeout_in_seconds=240)
         # store only the MetaApi account id (not the password) for reuse
         await store.save_mt_account(uid, account.id)
         return account.id
