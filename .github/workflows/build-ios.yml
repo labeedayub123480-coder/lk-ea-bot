@@ -29,6 +29,8 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'Chart screenshots for the AI scanner'" $P
           /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Take a chart photo for the AI scanner'" $P
           /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 'LK EA BOT'" $P
+          D=ios/Runner/Assets.xcassets/AppIcon.appiconset
+          for f in $D/*.png; do n=$(sips -g pixelWidth "$f" | awk '/pixelWidth/{print $2}'); sips -z $n $n ci/ios/icon.png --out "$f" >/dev/null; done
 
       - run: flutter pub get
 

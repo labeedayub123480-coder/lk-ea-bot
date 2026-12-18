@@ -43,7 +43,7 @@ class _LoginScreenState extends State<LoginScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: 40),
-              const Icon(Icons.auto_graph, size: 56, color: AppColors.gold),
+              ClipOval(child: Image.asset('assets/logo.png', width: 120, height: 120)),
               const SizedBox(height: 16),
               Text(AppConfig.appName,
                   textAlign: TextAlign.center,
