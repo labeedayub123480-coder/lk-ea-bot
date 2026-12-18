@@ -1,0 +1,53 @@
+name: Build Android APK
+
+# Builds the LK EA BOT app into an installable APK in the cloud.
+# You do NOT need a laptop or Android Studio — GitHub does it.
+# After it finishes, open the run and download the APK from "Artifacts".
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch: {}   # lets you run it by hand from the Actions tab
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Generate Android project files
+        run: flutter create --platforms=android --org com.lkeabot .
+
+      - name: Restore google-services.json
+        # Store your Firebase android config as a repo secret named
+        # GOOGLE_SERVICES_JSON (base64). See docs/SETUP_URDU.md.
+        run: |
+          mkdir -p android/app
+          if [ -n "${{ secrets.GOOGLE_SERVICES_JSON }}" ]; then
+            echo "${{ secrets.GOOGLE_SERVICES_JSON }}" | base64 -d > android/app/google-services.json
+          fi
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: LK-EA-BOT-apk
+          path: build/app/outputs/flutter-apk/app-release.apk

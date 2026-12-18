@@ -1,0 +1,44 @@
+rules_version = '2';
+
+// Security rules for LK EA BOT. Paste these in Firebase console >
+// Firestore Database > Rules. Replace OWNER_UID with your own UID.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner() {
+      return request.auth != null
+        && request.auth.uid == 'ge9Z8a9NXkVJn50p8g4Yy5jRd363';
+    }
+    function isSelf(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // Users: a member reads/writes only their own profile, but CANNOT
+    // change plan/expiry/blocked (only the owner can). Owner sees all.
+    match /users/{uid} {
+      allow read: if isSelf(uid) || isOwner();
+      allow create: if isSelf(uid);
+      allow update: if isOwner()
+        || (isSelf(uid)
+            && !request.resource.data.diff(resource.data)
+                 .affectedKeys().hasAny(['plan','expiry','blocked']));
+      allow delete: if isOwner();
+    }
+
+    // Bot settings/status: member reads/writes their own; owner reads all.
+    match /bots/{uid} {
+      allow read, write: if isSelf(uid) || isOwner();
+    }
+
+    // Bridge mapping (MetaApi id): server-only via Admin SDK. Block clients.
+    match /bridge/{uid} {
+      allow read, write: if false;
+    }
+
+    // Signals: everyone signed in can read; only owner writes.
+    match /signals/{id} {
+      allow read: if request.auth != null;
+      allow write: if isOwner();
+    }
+  }
+}

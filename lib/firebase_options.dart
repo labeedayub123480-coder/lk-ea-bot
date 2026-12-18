@@ -1,0 +1,34 @@
+// PLACEHOLDER — replace this whole file by running:
+//   flutterfire configure
+// after you create your Firebase project (see docs/SETUP_URDU.md step 3).
+//
+// Until you do, fill the android values below from your Firebase project
+// settings (Project settings > General > Your apps > Android).
+import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, TargetPlatform, kIsWeb;
+
+class DefaultFirebaseOptions {
+  static FirebaseOptions get currentPlatform {
+    if (kIsWeb) {
+      throw UnsupportedError('Web is not configured. Build the Android APK.');
+    }
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.android:
+        return android;
+      default:
+        throw UnsupportedError(
+          'This build targets Android only. '
+          'Run `flutterfire configure` to add other platforms.',
+        );
+    }
+  }
+
+  static const FirebaseOptions android = FirebaseOptions(
+    apiKey: 'AIzaSyCeLUU37pZrwydlqqfS-zNnDqqg80VOCl0',
+    appId: '1:118580688823:android:01e3e59a63d0eaeeaa1a32',
+    messagingSenderId: '118580688823',
+    projectId: 'lk-ea-bot',
+    storageBucket: 'lk-ea-bot.firebasestorage.app',
+  );
+}

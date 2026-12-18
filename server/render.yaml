@@ -1,0 +1,33 @@
+# Render.com blueprint — deploys the LK EA BOT bridge.
+# In Render: New + -> Blueprint -> pick your repo. Then set the secret
+# env vars (METAAPI_TOKEN, FIREBASE_CREDENTIALS, ENCRYPTION_KEY, AI_API_KEY)
+# in the dashboard.
+services:
+  - type: web
+    name: lk-ea-bot-bridge
+    runtime: python
+    rootDir: server
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: METAAPI_REGION
+        value: new-york
+      - key: MAX_RISK_PERCENT
+        value: "3.0"
+      - key: DAILY_LOSS_LOCK
+        value: "10.0"
+      - key: MIN_DEPOSIT
+        value: "100"
+      - key: OWNER_UID
+        sync: false
+      - key: METAAPI_TOKEN
+        sync: false
+      - key: FIREBASE_CREDENTIALS
+        sync: false
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: ENCRYPTION_KEY
+        sync: false
+      - key: AI_API_KEY
+        sync: false

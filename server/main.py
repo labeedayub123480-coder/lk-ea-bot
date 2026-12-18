@@ -1,0 +1,109 @@
+"""LK EA BOT bridge API.
+
+Endpoints the phone calls (all require a Firebase ID token):
+  POST /bridge/connect  -> link broker account
+  POST /bridge/start    -> start robot (mode, risk, symbol)
+  POST /bridge/stop     -> stop robot
+  POST /bridge/panic    -> close all + stop
+  POST /ai/scan         -> AI chart scanner
+
+Run locally:   uvicorn main:app --reload
+Deploy:        set env vars (see config.py) and run uvicorn on the host.
+"""
+from fastapi import FastAPI, Header, HTTPException
+from pydantic import BaseModel
+from typing import Optional
+
+import store
+from trade_engine import engine
+from ai_scanner import scan_chart
+
+app = FastAPI(title="LK EA BOT Bridge")
+
+
+@app.on_event("startup")
+async def _startup():
+    store.init()
+
+
+def _uid(authorization: Optional[str]) -> str:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Missing token")
+    try:
+        return store.verify_token(authorization.split(" ", 1)[1])
+    except Exception:
+        raise HTTPException(401, "Invalid token")
+
+
+class ConnectReq(BaseModel):
+    server: str
+    login: str
+    password: str
+    platform: str = "mt5"
+
+
+class StartReq(BaseModel):
+    mode: str = "scalping"
+    riskPercent: float = 1.0
+    symbol: str = "XAUUSD"
+    enabled: bool = True
+    brokerServer: str = ""
+    brokerLogin: str = ""
+
+
+class ScanReq(BaseModel):
+    image: str  # base64
+
+
+@app.get("/")
+async def health():
+    return {"ok": True, "service": "LK EA BOT bridge"}
+
+
+@app.post("/bridge/connect")
+async def connect(req: ConnectReq, authorization: str = Header(None)):
+    uid = _uid(authorization)
+    try:
+        await engine.connect_account(
+            uid, req.server, req.login, req.password, req.platform)
+        await store.update_bot_status(uid, {"connection": "connected",
+                                            "brokerServer": req.server,
+                                            "brokerLogin": req.login})
+        return {"ok": True}
+    except Exception as e:
+        await store.update_bot_status(uid, {"connection": "error",
+                                            "lastMessage": str(e)[:160]})
+        raise HTTPException(400, str(e))
+
+
+@app.post("/bridge/start")
+async def start(req: StartReq, authorization: str = Header(None)):
+    uid = _uid(authorization)
+    try:
+        await engine.start_bot(uid, req.model_dump())
+        return {"ok": True}
+    except Exception as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/bridge/stop")
+async def stop(authorization: str = Header(None)):
+    uid = _uid(authorization)
+    await engine.stop_bot(uid)
+    return {"ok": True}
+
+
+@app.post("/bridge/panic")
+async def panic(authorization: str = Header(None)):
+    uid = _uid(authorization)
+    await engine.panic(uid)
+    return {"ok": True}
+
+
+@app.post("/ai/scan")
+async def ai_scan(req: ScanReq, authorization: str = Header(None)):
+    _uid(authorization)
+    try:
+        return await scan_chart(req.image)
+    except Exception as e:
+        raise HTTPException(400, str(e))
