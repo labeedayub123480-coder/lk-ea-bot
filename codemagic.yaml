@@ -1,0 +1,29 @@
+workflows:
+  ios-unsigned:
+    name: LK EA BOT iOS (unsigned IPA)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      flutter: 3.27.4
+      xcode: latest
+    scripts:
+      - name: Generate iOS project
+        script: flutter create --platforms=ios --org com.lkeabot --project-name lk_ea_bot .
+      - name: Configure iOS project
+        script: |
+          cp ci/ios/GoogleService-Info.plist ios/Runner/GoogleService-Info.plist
+          sed -i '' "s/^# platform :ios.*/platform :ios, '13.0'/" ios/Podfile
+          P=ios/Runner/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'Chart screenshots for the AI scanner'" $P
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Take a chart photo for the AI scanner'" $P
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 'LK EA BOT'" $P
+          D=ios/Runner/Assets.xcassets/AppIcon.appiconset
+          for f in $D/*.png; do n=$(sips -g pixelWidth "$f" | awk '/pixelWidth/{print $2}'); sips -z $n $n ci/ios/icon.png --out "$f" >/dev/null; done
+      - name: Build
+        script: |
+          flutter pub get
+          flutter build ios --release --no-codesign
+          mkdir -p Payload && cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry LK-EA-BOT.ipa Payload
+    artifacts:
+      - LK-EA-BOT.ipa
