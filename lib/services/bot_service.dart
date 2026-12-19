@@ -87,12 +87,12 @@ class BotService {
     return jsonDecode(res.body) as Map<String, dynamic>;
   }
 
-  Future<Map<String, dynamic>> supportChat(String message) async {
+  Future<Map<String, dynamic>> supportChat(String message, [String lang = 'roman']) async {
     final token = await _token();
     final res = await http.post(
       Uri.parse('${AppConfig.apiBaseUrl}/support/chat'),
       headers: _headers(token),
-      body: jsonEncode({'message': message}),
+      body: jsonEncode({'message': message, 'lang': lang}),
     );
     if (res.statusCode >= 400) throw Exception(_err(res.body));
     return jsonDecode(res.body) as Map<String, dynamic>;

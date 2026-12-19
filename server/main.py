@@ -90,6 +90,7 @@ class StartReq(BaseModel):
 
 class SupportReq(BaseModel):
     message: str
+    lang: str = "roman"
 
 
 class ScanReq(BaseModel):
@@ -145,7 +146,7 @@ async def panic(authorization: str = Header(None)):
 async def support_chat(req: SupportReq, authorization: str = Header(None)):
     uid = _uid(authorization)
     import support
-    return await support.answer(uid, req.message[:1000])
+    return await support.answer(uid, req.message[:1000], req.lang)
 
 
 @app.post("/ai/scan")

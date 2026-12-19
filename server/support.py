@@ -13,30 +13,12 @@ from config import settings
 
 WA = settings.SUPPORT_WHATSAPP
 
-FAQ = [
-    (("trade nahi", "trade nhi", "no trade", "trade kyu", "trade ku", "kuch nahi", "chal nahi"),
-     "Robot sirf tab trade leta hai jab setup bane. Market khulne ke ~1 ghante baad tak robot chart padhta hai, news ke 5 minute pehle/baad trade nahi leta, aur aaj ka 10% profit ya 5% loss pura ho jaye to kal tak ruk jata hai."),
-    (("error", "masla", "problem", "issue", "kaam nahi"),
-     "App band karke dobara kholein. Robot tab me 'Connected' hara hona chahiye. Agar laal 'Error' ho to Robot switch OFF karke 10 second baad ON karein."),
-    (("link", "connect", "broker", "login", "server", "password"),
-     "Robot tab → Link Broker Account → apna MT5 server naam (jaise ICMarketsSC-MT5-3), login number aur trading password daalein → Connect. 1–3 minute lagte hain."),
-    (("deposit", "paise", "balance", "fund"),
-     f"Robot chalane ke liye account me kam se kam ${settings.MIN_DEPOSIT:.0f} hone chahiye. Deposit apne broker ki website/app se karein, robot khud naya balance dekh lega."),
-    (("withdraw", "nikal"),
-     "Withdrawal apne broker (IC Markets, Exness, waghera) ki website/app se karein. Pehle Robot OFF kar dein taake khuli trade na ho."),
-    (("loss", "nuqsan", "nuksan"),
-     f"Member account me din ka {settings.MEMBER_DAILY_LOSS:.0f}% loss hote hi robot us din band ho jata hai, aur har trade me SL lagta hai."),
-    (("profit", "nafa", "target"),
-     f"Din ka {settings.MEMBER_DAILY_TARGET:.0f}% profit pura hote hi robot trades band karke kal tak ruk jata hai."),
-    (("membership", "plan", "subscription", "payment", "renew", "expire"),
-     "Membership ke liye Account tab → Plans dekhein. Payment ke baad admin aapka plan active kar dega."),
-    (("stop", "band", "off"),
-     "Robot tab me switch OFF karein. Sab trades foran band karni hon to laal STOP button dabayein."),
-    (("market", "time", "waqt", "khulta", "band hai"),
-     "Gold market Monday subah ~4 baje (PKT) khulta hai aur Saturday subah ~3 baje band hota hai."),
-    (("funded", "prop", "ftmo"),
-     "Funded account bhi link ho sakta hai agar aapki prop firm EA/robot allow karti hai. Apne firm ke rules zaroor check karein."),
-]
+from support_i18n import T, FAQ, LANG_NAME
+
+
+def _t(key, lang, **kw):
+    d = T[key]
+    return d.get(lang, d['roman']).format(**kw)
 
 
 def _market_open(now=None):
@@ -72,55 +54,55 @@ async def _facts(uid: str) -> dict:
     }
 
 
-def _diagnose(f: dict) -> list:
+def _diagnose(f: dict, lang: str) -> list:
     out = []
     if not f["membership_active"]:
-        out.append("❗ Aapki membership active nahi hai — Account tab → Plans se renew karein.")
+        out.append(_t("not_member", lang))
     if not f["broker_linked"]:
-        out.append("❗ Broker abhi link nahi hai — Robot tab → Link Broker Account.")
+        out.append(_t("not_linked", lang))
     if f["broker_linked"] and not f["robot_on"]:
-        out.append("❗ Robot OFF hai — Robot tab me switch ON karein.")
+        out.append(_t("robot_off", lang))
     if f["connection"] == "error":
-        out.append(f"❗ Robot me error: {f['robot_message']} — switch OFF karke 10 second baad ON karein.")
+        out.append(_t("error", lang, msg=f["robot_message"]))
     if f["balance"] is not None and f["balance"] < settings.MIN_DEPOSIT and f["membership_active"] and f["broker_linked"] and not f["owner"]:
-        out.append(f"❗ Balance ${f['balance']:.2f} hai — kam se kam ${settings.MIN_DEPOSIT:.0f} chahiye.")
+        out.append(_t("low_balance", lang, bal=f["balance"], min=settings.MIN_DEPOSIT))
     if not f["market_open"]:
-        out.append("ℹ️ Market abhi band hai — Monday ~4 AM (PKT) khulega.")
+        out.append(_t("market_closed", lang))
     if f["news_pause"]:
-        out.append(f"ℹ️ Abhi news ki wajah se 5 minute ka pause hai: {f['news_pause']}.")
+        out.append(_t("news", lang, t=f["news_pause"]))
     if f["day_locked"] == "target":
-        out.append("✅ Aaj ka 10% profit target pura ho gaya — robot kal phir trade karega.")
+        out.append(_t("target_hit", lang, p=settings.MEMBER_DAILY_TARGET))
     if f["day_locked"] == "loss":
-        out.append("ℹ️ Aaj 5% loss limit lag gayi — robot kal phir trade karega.")
+        out.append(_t("loss_hit", lang, p=settings.MEMBER_DAILY_LOSS))
     if not out and f["robot_on"]:
-        out.append(f"✅ Sab theek hai. Robot ON aur {f['connection']}. Status: {f['robot_message']}")
+        out.append(_t("all_ok", lang, c=f["connection"], m=f["robot_message"]))
     return out
 
 
-def _rule_reply(msg: str, f: dict) -> str:
+def _rule_reply(msg: str, f: dict, lang: str) -> str:
     m = msg.lower()
-    parts = _diagnose(f)
+    parts = _diagnose(f, lang)
     for keys, ans in FAQ:
         if any(k in m for k in keys):
-            parts.append(ans)
+            parts.append(ans.get(lang, ans["roman"]).format(min=settings.MIN_DEPOSIT))
             break
     else:
         if not parts:
-            parts.append("Apna masla thoda detail me likhein (jaise: trade nahi le raha, error, broker link, deposit).")
-    parts.append(f"Masla hal na ho to WhatsApp karein: {WA}")
+            parts.append(_t("ask_detail", lang))
+    parts.append(_t("whatsapp", lang, wa=WA))
     return "\n\n".join(parts)
 
 
-async def _ai_reply(msg: str, f: dict) -> str | None:
+async def _ai_reply(msg: str, f: dict, lang: str) -> str | None:
     if not settings.AI_API_KEY:
         return None
     system = (
         "You are the support assistant of LK EA BOT, a gold (XAUUSD) trading robot app. "
-        "Reply in short, simple Roman Urdu (Urdu in English letters), max 6 lines, step by step. "
+        f"Reply ONLY in {LANG_NAME.get(lang, LANG_NAME['roman'])}, short and simple, max 6 lines, step by step. "
         "Use the LIVE FACTS to find the exact cause. Rules: members stop for the day at +10% profit "
         "or -5% loss; no trades 5 minutes before/after high-impact USD news; minimum deposit $100; "
         "robot needs ~1 hour of candles after market opens. Never promise profit. "
-        f"End with: 'Masla hal na ho to WhatsApp karein: {WA}'.")
+        f"End by offering WhatsApp support: {WA}.")
     try:
         async with httpx.AsyncClient(timeout=25) as c:
             r = await c.post("https://api.anthropic.com/v1/messages", headers={
@@ -135,7 +117,8 @@ async def _ai_reply(msg: str, f: dict) -> str | None:
     return None
 
 
-async def answer(uid: str, msg: str) -> dict:
+async def answer(uid: str, msg: str, lang: str = "roman") -> dict:
+    lang = lang if lang in LANG_NAME else "roman"
     f = await _facts(uid)
-    reply = await _ai_reply(msg, f) or _rule_reply(msg, f)
+    reply = await _ai_reply(msg, f, lang) or _rule_reply(msg, f, lang)
     return {"reply": reply, "whatsapp": WA}
