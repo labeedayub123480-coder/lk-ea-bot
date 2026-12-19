@@ -8,6 +8,7 @@ import '../member/scanner_screen.dart';
 import 'admin_members_screen.dart';
 import 'admin_signals_screen.dart';
 import 'admin_overview_screen.dart';
+import '../member/support_screen.dart';
 
 /// The owner (you) sees this instead of the member shell. It has BOTH the
 /// admin panel AND your own trading side (link broker, run the robot with
@@ -87,7 +88,7 @@ class _AdminMore extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Admin'),
@@ -95,11 +96,11 @@ class _AdminMore extends StatelessWidget {
             indicatorColor: AppColors.gold,
             labelColor: AppColors.gold,
             unselectedLabelColor: AppColors.textMid,
-            tabs: [Tab(text: 'Signals'), Tab(text: 'Overview')],
+            tabs: [Tab(text: 'Signals'), Tab(text: 'Overview'), Tab(text: 'Support')],
           ),
         ),
         body: const TabBarView(
-          children: [AdminSignalsScreen(), AdminOverviewScreen()],
+          children: [AdminSignalsScreen(), AdminOverviewScreen(), SupportScreen()],
         ),
       ),
     );

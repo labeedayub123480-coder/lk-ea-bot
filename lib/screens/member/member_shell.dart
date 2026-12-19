@@ -6,6 +6,7 @@ import 'bot_control_screen.dart';
 import 'scanner_screen.dart';
 import 'signals_screen.dart';
 import 'account_screen.dart';
+import 'support_screen.dart';
 
 /// Bottom-tab shell for a normal member.
 class MemberShell extends StatefulWidget {
@@ -26,6 +27,7 @@ class _MemberShellState extends State<MemberShell> {
       ScannerScreen(user: widget.user),
       const SignalsScreen(),
       AccountScreen(user: widget.user),
+      const SupportScreen(),
     ];
 
     return Scaffold(
@@ -56,6 +58,10 @@ class _MemberShellState extends State<MemberShell> {
               icon: Icon(Icons.person_outline),
               selectedIcon: Icon(Icons.person, color: AppColors.gold),
               label: 'Account'),
+          NavigationDestination(
+              icon: Icon(Icons.support_agent_outlined),
+              selectedIcon: Icon(Icons.support_agent, color: AppColors.gold),
+              label: 'Help'),
         ],
       ),
     );
