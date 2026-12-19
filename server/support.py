@@ -56,6 +56,7 @@ async def _facts(uid: str) -> dict:
     active = uid == settings.OWNER_UID or (exp is not None and exp.replace(tzinfo=dt.timezone.utc) > dt.datetime.now(dt.timezone.utc)
                                           and user.get("plan", "none") != "none" and not user.get("blocked"))
     return {
+        "owner": uid == settings.OWNER_UID,
         "name": user.get("name") or "",
         "membership_active": active,
         "broker_linked": linked,
@@ -81,7 +82,7 @@ def _diagnose(f: dict) -> list:
         out.append("❗ Robot OFF hai — Robot tab me switch ON karein.")
     if f["connection"] == "error":
         out.append(f"❗ Robot me error: {f['robot_message']} — switch OFF karke 10 second baad ON karein.")
-    if f["balance"] is not None and f["balance"] < settings.MIN_DEPOSIT and f["membership_active"] and f["broker_linked"]:
+    if f["balance"] is not None and f["balance"] < settings.MIN_DEPOSIT and f["membership_active"] and f["broker_linked"] and not f["owner"]:
         out.append(f"❗ Balance ${f['balance']:.2f} hai — kam se kam ${settings.MIN_DEPOSIT:.0f} chahiye.")
     if not f["market_open"]:
         out.append("ℹ️ Market abhi band hai — Monday ~4 AM (PKT) khulega.")
