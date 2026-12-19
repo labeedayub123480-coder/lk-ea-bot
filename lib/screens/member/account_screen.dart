@@ -5,7 +5,9 @@ import '../../config.dart';
 import '../../models/app_user.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/common.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'subscription_screen.dart';
+import 'support_screen.dart';
 
 class AccountScreen extends StatelessWidget {
   final AppUser user;
@@ -87,18 +89,21 @@ class AccountScreen extends StatelessWidget {
               children: [
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.telegram, color: AppColors.cyan),
-                  title: const Text('Telegram channel'),
+                  leading: const Icon(Icons.support_agent, color: AppColors.gold),
+                  title: const Text('AI Help (5 languages)'),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () {},
+                  onTap: () => Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const SupportScreen())),
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading:
                       const Icon(Icons.chat, color: AppColors.green),
                   title: const Text('WhatsApp support'),
+                  subtitle: const Text('+92 310 6000777'),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () {},
+                  onTap: () => launchUrl(Uri.parse(AppConfig.supportWhatsapp),
+                      mode: LaunchMode.externalApplication),
                 ),
               ],
             ),

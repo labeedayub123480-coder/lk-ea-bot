@@ -23,6 +23,10 @@ from ai_scanner import scan_chart
 
 app = FastAPI(title="LK EA BOT Bridge")
 
+from fastapi.middleware.cors import CORSMiddleware
+# Browser (web) version of the app; requests are still protected by Firebase ID tokens.
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
 
 @app.on_event("startup")
 async def _startup():

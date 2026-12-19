@@ -10,9 +10,7 @@ import 'package:flutter/foundation.dart'
 
 class DefaultFirebaseOptions {
   static FirebaseOptions get currentPlatform {
-    if (kIsWeb) {
-      throw UnsupportedError('Web is not configured. Build the Android APK.');
-    }
+    if (kIsWeb) return web;
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
         return android;
@@ -25,6 +23,15 @@ class DefaultFirebaseOptions {
         );
     }
   }
+
+  static const FirebaseOptions web = FirebaseOptions(
+    apiKey: 'AIzaSyCLd6r-LAaaZgHSytWFS19sDLC13O5U5nQ',
+    appId: '1:118580688823:web:b1af252812d19deeaa1a32',
+    messagingSenderId: '118580688823',
+    projectId: 'lk-ea-bot',
+    authDomain: 'lk-ea-bot.firebaseapp.com',
+    storageBucket: 'lk-ea-bot.firebasestorage.app',
+  );
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyCeLUU37pZrwydlqqfS-zNnDqqg80VOCl0',

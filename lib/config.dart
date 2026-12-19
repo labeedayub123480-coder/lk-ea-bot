@@ -17,7 +17,7 @@ class AppConfig {
   static const String appName = 'LK EA BOT';
   static const String tagline = 'AI Trading Intelligence';
   static const String supportTelegram = 'https://t.me/your_channel';
-  static const String supportWhatsapp = 'https://wa.me/YOUR_NUMBER';
+  static const String supportWhatsapp = 'https://wa.me/923106000777';
 
   /// Membership plans (prices are display-only; real activation is manual
   /// from the Admin panel, or via your payment flow).
@@ -40,7 +40,8 @@ class AppConfig {
   /// limits — these are the defaults shown to members).
   static const double defaultRiskPercent = 1.0; // % of balance per trade
   static const double maxRiskPercent = 3.0;
-  static const double dailyLossLockPercent = 10.0; // stop for the day
+  static const double dailyLossLockPercent = 5.0; // stop for the day
+  static const double dailyProfitTargetPercent = 10.0; // stop for the day
 
   /// Minimum broker balance a member needs to run the robot. The owner
   /// account has no limit (enforced on the server by OWNER_UID).

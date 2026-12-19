@@ -344,8 +344,8 @@ class _BotControlScreenState extends State<BotControlScreen> {
                 : (v) => _save(b, risk: double.parse(v.toStringAsFixed(1))),
           ),
           const Text(
-            'Lower % = safer. The server also stops trading for the day '
-            'after a 10% loss.',
+            'Lower % = safer. The robot stops for the day after +10% profit '
+            'or -5% loss.',
             style: TextStyle(color: AppColors.textLow, fontSize: 12),
           ),
         ],
