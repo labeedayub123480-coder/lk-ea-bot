@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>API_KEY</key>
+	<string>AIzaSyBHbq7Is9o2mtGz2eHqyBX-E5XvDkagQnc</string>
+	<key>GCM_SENDER_ID</key>
+	<string>118580688823</string>
+	<key>PLIST_VERSION</key>
+	<string>1</string>
+	<key>BUNDLE_ID</key>
+	<string>com.lkeabot.lkEaBot</string>
+	<key>PROJECT_ID</key>
+	<string>lk-ea-bot</string>
+	<key>STORAGE_BUCKET</key>
+	<string>lk-ea-bot.firebasestorage.app</string>
+	<key>IS_ADS_ENABLED</key>
+	<false></false>
+	<key>IS_ANALYTICS_ENABLED</key>
+	<false></false>
+	<key>IS_APPINVITE_ENABLED</key>
+	<true></true>
+	<key>IS_GCM_ENABLED</key>
+	<true></true>
+	<key>IS_SIGNIN_ENABLED</key>
+	<true></true>
+	<key>GOOGLE_APP_ID</key>
+	<string>1:118580688823:ios:e2a43445fc65cdfeaa1a32</string>
+	<key>DATABASE_URL</key>
+	<string>https://lk-ea-bot-default-rtdb.firebaseio.com</string>
+</dict>
+</plist>
