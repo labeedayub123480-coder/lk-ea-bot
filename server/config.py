@@ -35,5 +35,20 @@ class Settings:
     MIN_RR = float(os.environ.get("MIN_RR", "1.5"))          # min reward:risk
     MAX_TRADES_PER_DAY = int(os.environ.get("MAX_TRADES_DAY", "30"))
 
+    # Member daily rules: stop for the day at +10% profit or -5% loss.
+    MEMBER_DAILY_TARGET = float(os.environ.get("MEMBER_DAILY_TARGET", "10"))
+    MEMBER_DAILY_LOSS = float(os.environ.get("MEMBER_DAILY_LOSS", "5"))
+
+    # Owner grid system (no daily limits, no max trades).
+    GRID_STEP = float(os.environ.get("GRID_STEP", "1.0"))          # price distance between levels ($ on gold)
+    GRID_LEVELS = int(os.environ.get("GRID_LEVELS", "10"))          # levels each side
+    GRID_MAX_LOT = float(os.environ.get("GRID_MAX_LOT", "0.32"))    # lot cap per order
+    GRID_SL_STEPS = float(os.environ.get("GRID_SL_STEPS", "2"))     # initial SL = 2 steps
+    GRID_TRAIL_STEPS = float(os.environ.get("GRID_TRAIL_STEPS", "1.5"))  # SL trails 1.5 steps behind price
+    GRID_REFRESH_MIN = float(os.environ.get("GRID_REFRESH_MIN", "30"))   # rebuild idle ladder after 30 min
+
+    # WhatsApp support number shown in the app / support bot.
+    SUPPORT_WHATSAPP = os.environ.get("SUPPORT_WHATSAPP", "+923106000777")
+
 
 settings = Settings()

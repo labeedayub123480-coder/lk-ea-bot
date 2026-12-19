@@ -88,6 +88,10 @@ class StartReq(BaseModel):
     brokerLogin: str = ""
 
 
+class SupportReq(BaseModel):
+    message: str
+
+
 class ScanReq(BaseModel):
     image: str  # base64
 
@@ -135,6 +139,13 @@ async def panic(authorization: str = Header(None)):
     uid = _uid(authorization)
     await engine.panic(uid)
     return {"ok": True}
+
+
+@app.post("/support/chat")
+async def support_chat(req: SupportReq, authorization: str = Header(None)):
+    uid = _uid(authorization)
+    import support
+    return await support.answer(uid, req.message[:1000])
 
 
 @app.post("/ai/scan")

@@ -68,3 +68,13 @@ def decrypt(token: str) -> str:
     if not _fernet:
         raise RuntimeError("ENCRYPTION_KEY not set")
     return _fernet.decrypt(token.encode()).decode()
+
+
+async def get_bot_status(uid: str) -> dict:
+    doc = db().collection("bots").document(uid).get()
+    return doc.to_dict() or {} if doc.exists else {}
+
+
+def get_user(uid: str) -> dict:
+    doc = db().collection("users").document(uid).get()
+    return (doc.to_dict() or {}) if doc.exists else {}
