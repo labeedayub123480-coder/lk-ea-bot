@@ -11,6 +11,7 @@ workflows:
         script: flutter create --platforms=ios --org com.lkeabot --project-name lk_ea_bot .
       - name: Configure iOS project
         script: |
+          set -ex
           cp ci/ios/GoogleService-Info.plist ios/Runner/GoogleService-Info.plist
           sed -i '' "s/^# platform :ios.*/platform :ios, '13.0'/" ios/Podfile
           P=ios/Runner/Info.plist
@@ -21,9 +22,14 @@ workflows:
           for f in $D/*.png; do n=$(sips -g pixelWidth "$f" | awk '/pixelWidth/{print $2}'); sips -z $n $n ci/ios/icon.png --out "$f" >/dev/null; done
       - name: Build
         script: |
+          set -ex
           flutter pub get
+          cd ios && pod install --repo-update && cd ..
           flutter build ios --release --no-codesign
+          ls -la build/ios/iphoneos/
           mkdir -p Payload && cp -R build/ios/iphoneos/Runner.app Payload/
           zip -qry LK-EA-BOT.ipa Payload
+          ls -la LK-EA-BOT.ipa
+          test $(stat -f%z LK-EA-BOT.ipa) -gt 1000000
     artifacts:
       - LK-EA-BOT.ipa
