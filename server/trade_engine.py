@@ -33,16 +33,50 @@ class AccountWorker:
         self._day = None
         self._day_start_equity = None
         self._trades_today = 0
+        self._bars = []           # candles built locally from live ticks
+        self._last_tick = None
+        self._sampler = None
+
+    def _tf_seconds(self):
+        mode = self.cfg.get("mode", "scalping")
+        return 60 if mode == "scalping" else 900
+
+    async def _sample(self, terminal, symbol):
+        """Build OHLC candles from the live price stream (no paid market-data API)."""
+        tf = self._tf_seconds()
+        while self.running:
+            try:
+                p = terminal.price(symbol)
+                if p and p.get("bid"):
+                    t = p.get("time")
+                    ts = t.timestamp() if hasattr(t, "timestamp") else dt.datetime.utcnow().timestamp()
+                    if ts != self._last_tick:
+                        self._last_tick = ts
+                        px = (p["bid"] + p.get("ask", p["bid"])) / 2
+                        b = int(ts // tf) * tf
+                        if self._bars and self._bars[-1].time == b:
+                            c = self._bars[-1]
+                            c.high = max(c.high, px); c.low = min(c.low, px); c.close = px
+                        elif not self._bars or b > self._bars[-1].time:
+                            self._bars.append(Candle(b, px, px, px, px))
+                            self._bars = self._bars[-200:]
+            except Exception:
+                pass
+            await asyncio.sleep(1)
 
     async def start(self, connection, account=None):
         self.account = account
         self.running = True
+        self._sampler = asyncio.create_task(
+            self._sample(connection.terminal_state, self.cfg.get("symbol", "XAUUSD")))
         self._task = asyncio.create_task(self._loop(connection))
 
     async def stop(self):
         self.running = False
         if self._task:
             self._task.cancel()
+        if self._sampler:
+            self._sampler.cancel()
 
     async def _loop(self, connection):
         terminal = connection.terminal_state
@@ -89,6 +123,12 @@ class AccountWorker:
                     continue
 
                 candles = await self._candles(connection, symbol, mode)
+                if len(candles) < 61:
+                    await store.update_bot_status(self.uid, {
+                        "lastMessage": f"Robot ON - reading market ({len(candles)}/61 candles). "
+                                       "Trades start automatically when market is open."})
+                    await asyncio.sleep(10)
+                    continue
 
                 # Trailing stop: move SL behind profit on our open trade(s).
                 if self.cfg.get("trailingStop", True) and open_positions:
@@ -138,11 +178,8 @@ class AccountWorker:
                     pass
 
     async def _candles(self, connection, symbol, mode) -> list:
-        tf = "1m" if mode == Mode.scalping else "15m"
-        raw = await self.account.get_historical_candles(symbol, tf, None, 120)
-        raw = sorted(raw, key=lambda c: c["time"])
-        return [Candle(c["time"].timestamp(), c["open"], c["high"],
-                       c["low"], c["close"]) for c in raw]
+        # last candle is still forming -> use only closed ones
+        return [Candle(c.time, c.open, c.high, c.low, c.close) for c in self._bars[:-1]]
 
     async def _open(self, connection, terminal, symbol, intent, balance, risk):
         spec = terminal.specification(symbol) or {}

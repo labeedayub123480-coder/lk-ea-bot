@@ -1,3 +1,5 @@
+import os
+import asyncio
 """LK EA BOT bridge API.
 
 Endpoints the phone calls (all require a Firebase ID token):
@@ -24,6 +26,41 @@ app = FastAPI(title="LK EA BOT Bridge")
 @app.on_event("startup")
 async def _startup():
     store.init()
+    asyncio.create_task(_keep_alive())
+    asyncio.create_task(_restore_bots())
+
+
+async def _keep_alive():
+    """Ping our own public URL so the free Render instance does not sleep."""
+    import httpx
+    url = os.environ.get("RENDER_EXTERNAL_URL", "https://lk-ea-bot.onrender.com")
+    while True:
+        await asyncio.sleep(240)
+        try:
+            async with httpx.AsyncClient(timeout=20) as c:
+                await c.get(url + "/")
+        except Exception:
+            pass
+
+
+async def _restore_bots():
+    """After a server restart, switch back on every robot that was ON."""
+    await asyncio.sleep(5)
+    try:
+        docs = store.db().collection("bots").where("enabled", "==", True).stream()
+        for d in docs:
+            cfg = d.to_dict()
+            try:
+                await engine.start_bot(d.id, {
+                    "mode": cfg.get("mode", "scalping"),
+                    "riskPercent": cfg.get("riskPercent", 1.0),
+                    "symbol": cfg.get("symbol", "XAUUSD"),
+                    "enabled": True,
+                })
+            except Exception as e:
+                await store.update_bot_status(d.id, {"lastMessage": f"Restart: {str(e)[:120]}"})
+    except Exception:
+        pass
 
 
 def _uid(authorization: Optional[str]) -> str:
