@@ -8,7 +8,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-13
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -23,8 +23,8 @@ jobs:
       - name: Configure iOS project
         run: |
           cp ci/ios/GoogleService-Info.plist ios/Runner/GoogleService-Info.plist
-          sed -i '' "s/^# platform :ios.*/platform :ios, '13.0'/" ios/Podfile
-          grep -q "^platform :ios" ios/Podfile || sed -i '' "1s/^/platform :ios, '13.0'\n/" ios/Podfile
+          cp ci/ios/Podfile ios/Podfile
+          sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/g" ios/Runner.xcodeproj/project.pbxproj
           P=ios/Runner/Info.plist
           /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'Chart screenshots for the AI scanner'" $P
           /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Take a chart photo for the AI scanner'" $P
@@ -32,7 +32,9 @@ jobs:
           D=ios/Runner/Assets.xcassets/AppIcon.appiconset
           for f in $D/*.png; do n=$(sips -g pixelWidth "$f" | awk '/pixelWidth/{print $2}'); sips -z $n $n ci/ios/icon.png --out "$f" >/dev/null; done
 
-      - run: flutter pub get
+      - run: |
+          flutter pub get
+          cd ios && pod install --repo-update
 
       - name: Build (unsigned)
         run: flutter build ios --release --no-codesign
@@ -42,6 +44,7 @@ jobs:
           mkdir -p Payload
           cp -R build/ios/iphoneos/Runner.app Payload/
           zip -qry LK-EA-BOT.ipa Payload
+          ls -la LK-EA-BOT.ipa
 
       - uses: actions/upload-artifact@v4
         with:
