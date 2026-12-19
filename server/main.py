@@ -17,6 +17,7 @@ from pydantic import BaseModel
 from typing import Optional
 
 import store
+from config import settings
 from trade_engine import engine
 from ai_scanner import scan_chart
 
@@ -88,6 +89,10 @@ class StartReq(BaseModel):
     brokerLogin: str = ""
 
 
+class RemoveReq(BaseModel):
+    accountId: str
+
+
 class SupportReq(BaseModel):
     message: str
     lang: str = "roman"
@@ -139,6 +144,15 @@ async def stop(authorization: str = Header(None)):
 async def panic(authorization: str = Header(None)):
     uid = _uid(authorization)
     await engine.panic(uid)
+    return {"ok": True}
+
+
+@app.post("/bridge/remove")
+async def remove_account(req: RemoveReq, authorization: str = Header(None)):
+    uid = _uid(authorization)
+    if uid != settings.OWNER_UID:
+        raise HTTPException(403, "Only the owner can remove accounts")
+    await engine.remove_account(uid, req.accountId)
     return {"ok": True}
 
 

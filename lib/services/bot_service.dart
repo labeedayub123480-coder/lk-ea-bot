@@ -87,6 +87,16 @@ class BotService {
     return jsonDecode(res.body) as Map<String, dynamic>;
   }
 
+  Future<void> removeAccount(String accountId) async {
+    final token = await _token();
+    final res = await http.post(
+      Uri.parse('${AppConfig.apiBaseUrl}/bridge/remove'),
+      headers: _headers(token),
+      body: jsonEncode({'accountId': accountId}),
+    );
+    if (res.statusCode >= 400) throw Exception(_err(res.body));
+  }
+
   Future<Map<String, dynamic>> supportChat(String message, [String lang = 'roman']) async {
     final token = await _token();
     final res = await http.post(

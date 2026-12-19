@@ -36,12 +36,19 @@ class _BotControlScreenState extends State<BotControlScreen> {
             children: [
               _powerCard(b),
               const SizedBox(height: 16),
-              _brokerCard(b),
-              const SizedBox(height: 16),
-              _modeCard(b),
-              const SizedBox(height: 16),
-              _riskCard(b),
-              const SizedBox(height: 16),
+              if (_isOwner) ...[
+                _ownerAccountsCard(b),
+                const SizedBox(height: 16),
+                _ownerGridInfo(),
+                const SizedBox(height: 16),
+              ] else ...[
+                _brokerCard(b),
+                const SizedBox(height: 16),
+                _modeCard(b),
+                const SizedBox(height: 16),
+                _riskCard(b),
+                const SizedBox(height: 16),
+              ],
               _trailingCard(b),
               const SizedBox(height: 16),
               _emergencyCard(),
@@ -127,6 +134,120 @@ class _BotControlScreenState extends State<BotControlScreen> {
         ],
       ),
     );
+  }
+
+  bool get _isOwner => widget.user.plan == 'owner';
+
+  Widget _ownerGridInfo() => const SectionCard(
+        title: 'Owner Grid System',
+        child: Text(
+          'BUY STOP upar + SELL STOP neeche (10-10 levels), lot 0.01 se double. '
+          'Kai trades ek saath, SL profit ke peeche chalta hai. '
+          'Koi daily limit / max trades nahi. News se 5 min pehle/baad pause.',
+          style: TextStyle(color: AppColors.textMid, height: 1.4),
+        ),
+      );
+
+  Widget _ownerAccountsCard(BotState b) {
+    return SectionCard(
+      title: 'My Broker Accounts',
+      child: StreamBuilder<List<Map<String, dynamic>>>(
+        stream: _fs.watchAccounts(widget.user.uid),
+        builder: (context, snap) {
+          final accs = snap.data ?? [];
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (accs.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 8),
+                  child: Text('Abhi koi account nahi — neeche Add dabayein.',
+                      style: TextStyle(color: AppColors.textMid)),
+                ),
+              ...accs.map((a) {
+                final ok = (a['connection'] ?? '') == 'connected';
+                final bal = (a['balance'] as num?)?.toDouble();
+                final pnl = (a['todayPnl'] as num?)?.toDouble() ?? 0;
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.navyElevated,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: ok ? AppColors.green.withOpacity(0.5) : AppColors.border),
+                  ),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Expanded(
+                        child: Text('#${a['login'] ?? ''}  •  ${a['server'] ?? ''}',
+                            style: const TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                      StatusPill(ok ? 'Connected' : (a['connection'] ?? '—').toString(),
+                          ok ? AppColors.green : AppColors.red),
+                      IconButton(
+                        tooltip: 'Remove',
+                        icon: const Icon(Icons.delete_outline, color: AppColors.red),
+                        onPressed: _busy ? null : () => _removeAccount(a),
+                      ),
+                    ]),
+                    Text(
+                      'Balance ${bal == null ? '—' : '\$${bal.toStringAsFixed(2)}'}   '
+                      'Aaj ${pnl >= 0 ? '+' : ''}\$${pnl.toStringAsFixed(2)}   '
+                      'Trades ${a['openTrades'] ?? 0}',
+                      style: const TextStyle(color: AppColors.textMid, fontSize: 13),
+                    ),
+                    if ((a['lastMessage'] ?? '').toString().isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(a['lastMessage'].toString(),
+                            style: const TextStyle(color: AppColors.textLow, fontSize: 12)),
+                      ),
+                  ]),
+                );
+              }),
+              const SizedBox(height: 4),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.cyan,
+                  side: const BorderSide(color: AppColors.cyan),
+                ),
+                icon: const Icon(Icons.add),
+                label: const Text('Add broker account'),
+                onPressed: _busy ? null : () => _linkBroker(BotState.empty()),
+              ),
+              const SizedBox(height: 6),
+              const Text('Aap jitne chahein accounts add kar sakte hain — Robot ON ho to naya account foran chal padta hai.',
+                  style: TextStyle(color: AppColors.textLow, fontSize: 12)),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _removeAccount(Map<String, dynamic> a) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        backgroundColor: AppColors.navyCard,
+        title: const Text('Remove account?'),
+        content: Text('#${a['login'] ?? ''} par robot band ho jayega aur account list se hat jayega. Khuli trades khud band nahi hongi.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Remove')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() => _busy = true);
+    try {
+      await _bot.removeAccount(a['id'].toString());
+      if (mounted) showOk(context, 'Account removed');
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Widget _brokerCard(BotState b) {
@@ -311,7 +432,7 @@ class _BotControlScreenState extends State<BotControlScreen> {
     }
     setState(() => _busy = true);
     try {
-      await _fs.saveBotSettings(
+      if (!_isOwner) await _fs.saveBotSettings(
           widget.user.uid,
           BotState(
             enabled: true,

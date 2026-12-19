@@ -78,3 +78,40 @@ async def get_bot_status(uid: str) -> dict:
 def get_user(uid: str) -> dict:
     doc = db().collection("users").document(uid).get()
     return (doc.to_dict() or {}) if doc.exists else {}
+
+
+# ---------- multiple broker accounts (owner) ----------
+async def add_account(uid: str, account_id: str, login: str, server: str):
+    db().collection("bridge").document(uid).set(
+        {"accounts": {account_id: {"login": str(login), "server": server}}}, merge=True)
+
+
+async def list_accounts(uid: str) -> dict:
+    """{mt_account_id: {login, server}} for every linked account of uid."""
+    doc = db().collection("bridge").document(uid).get()
+    d = doc.to_dict() if doc.exists else {}
+    out = dict(d.get("accounts") or {})
+    if d.get("mtAccountId") and d["mtAccountId"] not in out:
+        out[d["mtAccountId"]] = {"login": "", "server": ""}
+    return out
+
+
+async def remove_account(uid: str, account_id: str):
+    from google.cloud.firestore_v1 import DELETE_FIELD
+    ref = db().collection("bridge").document(uid)
+    d = (ref.get().to_dict() or {})
+    upd = {f"accounts.{account_id}": DELETE_FIELD}
+    if d.get("mtAccountId") == account_id:
+        upd["mtAccountId"] = DELETE_FIELD
+    ref.update(upd)
+    db().collection("bots").document(uid).collection("accounts").document(account_id).delete()
+
+
+async def update_account_status(uid: str, account_id: str, data: dict):
+    data["updatedAt"] = firestore.SERVER_TIMESTAMP
+    db().collection("bots").document(uid).collection("accounts").document(account_id).set(data, merge=True)
+
+
+async def get_account_status(uid: str, account_id: str) -> dict:
+    doc = db().collection("bots").document(uid).collection("accounts").document(account_id).get()
+    return (doc.to_dict() or {}) if doc.exists else {}

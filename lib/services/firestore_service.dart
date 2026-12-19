@@ -15,6 +15,14 @@ class FirestoreService {
       .map((s) => s.exists ? AppUser.fromDoc(uid, s.data()!) : null);
 
   // ---- bot state ----
+  /// Owner: every linked broker account with its live status.
+  Stream<List<Map<String, dynamic>>> watchAccounts(String uid) => _db
+      .collection('bots')
+      .doc(uid)
+      .collection('accounts')
+      .snapshots()
+      .map((q) => q.docs.map((d) => {'id': d.id, ...d.data()}).toList());
+
   Stream<BotState> watchBot(String uid) => _db
       .collection('bots')
       .doc(uid)

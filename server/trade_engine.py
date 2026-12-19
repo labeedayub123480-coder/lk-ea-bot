@@ -47,8 +47,11 @@ class AccountWorker:
               USD news.
     """
 
-    def __init__(self, uid: str, mt_account_id: str, cfg: dict):
+    def __init__(self, uid: str, mt_account_id: str, cfg: dict, meta: dict | None = None, on_status=None):
         self.uid = uid
+        self.meta = meta or {}
+        self.on_status = on_status
+        self.last = {}
         self.mt_account_id = mt_account_id
         self.cfg = cfg
         self.is_owner = uid == settings.OWNER_UID
@@ -103,7 +106,11 @@ class AccountWorker:
         self.running = True
         symbol = self.cfg.get("symbol", "XAUUSD")
         self._sampler = asyncio.create_task(self._sample(connection.terminal_state, symbol))
-        st = await store.get_bot_status(self.uid)
+        st = (await store.get_account_status(self.uid, self.mt_account_id)) if self.is_owner \
+            else (await store.get_bot_status(self.uid))
+        if self.is_owner:
+            await self._upd({"login": self.meta.get("login", ""), "server": self.meta.get("server", ""),
+                             "connection": "connected"})
         if st.get("dayDate") == dt.datetime.now(PKT).date().isoformat():
             self._day = dt.datetime.now(PKT).date()
             self._day_start_equity = st.get("dayStartEquity")
@@ -124,6 +131,15 @@ class AccountWorker:
                 pass
 
     # ---------------------------- helpers ----------------------------
+    async def _upd(self, d: dict):
+        """Owner: per-account doc (+ summary). Member: the single bot doc."""
+        if self.is_owner:
+            self.last.update({k: v for k, v in d.items() if k != "updatedAt"})
+            await store.update_account_status(self.uid, self.mt_account_id, dict(d))
+            if self.on_status:
+                await self.on_status(self.uid)
+        else:
+            await store.update_bot_status(self.uid, d)
     async def _new_day(self, equity):
         today = dt.datetime.now(PKT).date()
         if self._day != today or self._day_start_equity is None:
@@ -131,7 +147,7 @@ class AccountWorker:
             self._day_start_equity = equity
             self._trades_today = 0
             self._day_locked = ""
-            await store.update_bot_status(self.uid, {
+            await self._upd({
                 "dayDate": today.isoformat(), "dayStartEquity": equity,
                 "tradesToday": 0, "dayLocked": ""})
 
@@ -160,7 +176,7 @@ class AccountWorker:
              "openTrades": len(positions), "connection": "connected"}
         if extra:
             d.update(extra)
-        await store.update_bot_status(self.uid, d)
+        await self._upd(d)
 
     # ============================ MEMBER ============================
     async def _member_loop(self, connection):
@@ -187,12 +203,12 @@ class AccountWorker:
                         self._day_locked = "loss"
                     if self._day_locked:
                         await self._close_all(connection, symbol)
-                        await store.update_bot_status(self.uid, {"dayLocked": self._day_locked})
+                        await self._upd({"dayLocked": self._day_locked})
                 if self._day_locked:
                     msg = (f"Aaj ka {settings.MEMBER_DAILY_TARGET:.0f}% profit target pura — robot kal phir trade karega"
                            if self._day_locked == "target" else
                            f"Aaj {settings.MEMBER_DAILY_LOSS:.0f}% loss limit — robot kal phir trade karega")
-                    await store.update_bot_status(self.uid, {"lastMessage": msg})
+                    await self._upd({"lastMessage": msg})
                     await asyncio.sleep(30); continue
 
                 candles = self._candles()
@@ -200,19 +216,19 @@ class AccountWorker:
                     await self._trail_member(connection, terminal, symbol, candles, positions)
 
                 if self._trades_today >= settings.MAX_TRADES_PER_DAY:
-                    await store.update_bot_status(self.uid, {"lastMessage": "Aaj ki max trades poori"})
+                    await self._upd({"lastMessage": "Aaj ki max trades poori"})
                     await asyncio.sleep(30); continue
                 if positions:
                     await asyncio.sleep(5); continue
                 if not self._market_open():
-                    await store.update_bot_status(self.uid, {"lastMessage": "Market band hai — khulte hi robot khud trade karega"})
+                    await self._upd({"lastMessage": "Market band hai — khulte hi robot khud trade karega"})
                     await asyncio.sleep(10); continue
                 nb, title = await news.blocked()
                 if nb:
-                    await store.update_bot_status(self.uid, {"lastMessage": f"News pause: {title}"})
+                    await self._upd({"lastMessage": f"News pause: {title}"})
                     await asyncio.sleep(10); continue
                 if len(candles) < 61:
-                    await store.update_bot_status(self.uid, {
+                    await self._upd({
                         "lastMessage": f"Robot ON - reading market ({len(candles)}/61 candles). "
                                        "Trades start automatically when market is open."})
                     await asyncio.sleep(10); continue
@@ -220,13 +236,13 @@ class AccountWorker:
                 if intent:
                     await self._open_member(connection, terminal, symbol, intent, info["balance"], risk)
                     self._trades_today += 1
-                    await store.update_bot_status(self.uid, {"tradesToday": self._trades_today})
+                    await self._upd({"tradesToday": self._trades_today})
                 else:
-                    await store.update_bot_status(self.uid, {"lastMessage": "Setup ka intezar…"})
+                    await self._upd({"lastMessage": "Setup ka intezar…"})
             except asyncio.CancelledError:
                 break
             except Exception as e:
-                await store.update_bot_status(self.uid, {"connection": "error", "lastMessage": str(e)[:160]})
+                await self._upd({"connection": "error", "lastMessage": str(e)[:160]})
             await asyncio.sleep(5 if mode == Mode.scalping else 15)
 
     async def _trail_member(self, connection, terminal, symbol, candles, positions):
@@ -254,7 +270,7 @@ class AccountWorker:
         opts = {"comment": "LK_EA_BOT"}
         fn = connection.create_market_buy_order if intent.side == "buy" else connection.create_market_sell_order
         await fn(symbol, lots, intent.sl, intent.tp, opts)
-        await store.update_bot_status(self.uid, {"lastMessage": f"{intent.side.upper()} {lots} {symbol} — {intent.reason}"})
+        await self._upd({"lastMessage": f"{intent.side.upper()} {lots} {symbol} — {intent.reason}"})
 
     # ============================ OWNER (grid) ============================
     def _grid_lot(self, i, spec):
@@ -280,9 +296,9 @@ class AccountWorker:
                     await fn(symbol, lot, op, stop, None, {"comment": f"LK_GRID_{i+1}"})
                     placed += 1
                 except Exception as e:
-                    await store.update_bot_status(self.uid, {"lastMessage": f"Grid order: {str(e)[:120]}"})
+                    await self._upd({"lastMessage": f"Grid order: {str(e)[:120]}"})
         self._grid_built_at = time.time()
-        await store.update_bot_status(self.uid, {
+        await self._upd({
             "lastMessage": f"Grid lag gaya: {placed} orders (BUY STOP upar, SELL STOP neeche), step {s}"})
 
     async def _trail_grid(self, connection, terminal, symbol, positions):
@@ -338,14 +354,14 @@ class AccountWorker:
                     await self._trail_grid(connection, terminal, symbol, positions)
 
                 if not self._market_open():
-                    await store.update_bot_status(self.uid, {"lastMessage": "Market band hai — khulte hi grid khud lagega"})
+                    await self._upd({"lastMessage": "Market band hai — khulte hi grid khud lagega"})
                     await asyncio.sleep(10); continue
 
                 nb, title = await news.blocked()
                 if nb:
                     if orders:
                         await self._cancel_pending(connection, symbol)
-                    await store.update_bot_status(self.uid, {"lastMessage": f"News pause (5 min pehle/baad): {title}"})
+                    await self._upd({"lastMessage": f"News pause (5 min pehle/baad): {title}"})
                     await asyncio.sleep(5); continue
 
                 if not positions:
@@ -359,12 +375,12 @@ class AccountWorker:
                     if not orders:
                         await self._build_grid(connection, terminal, symbol)
                 else:
-                    await store.update_bot_status(self.uid, {
+                    await self._upd({
                         "lastMessage": f"{len(positions)} trades khuli — SL profit ke peeche chal raha hai"})
             except asyncio.CancelledError:
                 break
             except Exception as e:
-                await store.update_bot_status(self.uid, {"connection": "error", "lastMessage": str(e)[:160]})
+                await self._upd({"connection": "error", "lastMessage": str(e)[:160]})
             await asyncio.sleep(3)
 
 
@@ -380,10 +396,14 @@ class EngineManager:
             self.api = MetaApi(settings.METAAPI_TOKEN)
         return self.api
 
+    def _is_owner(self, uid):
+        return uid == settings.OWNER_UID
+
     async def connect_account(self, uid: str, server: str, login: str,
                               password: str, platform: str) -> str:
+        """Owner: ADDS another account (no limit). Member: 1 account per
+        membership — linking a new one replaces the old one."""
         api = await self._ensure_api()
-        # Reuse an existing MetaApi account for this login/server if present.
         account = None
         for a in await api.metatrader_account_api.get_accounts_with_infinite_scroll_pagination():
             if str(a.login) == str(login) and a.server == server:
@@ -408,16 +428,54 @@ class EngineManager:
             })
         await account.deploy()
         await account.wait_connected(timeout_in_seconds=240)
-        # store only the MetaApi account id (not the password) for reuse
-        await store.save_mt_account(uid, account.id)
+        if self._is_owner(uid):
+            await store.add_account(uid, account.id, login, server)
+            await store.update_account_status(uid, account.id, {
+                "login": str(login), "server": server, "connection": "connected",
+                "lastMessage": "Linked — Robot ON karte hi chalega"})
+            # owner robot already running? start this new account right away
+            if any(k.startswith(uid + ":") for k in self.workers):
+                cfg = next(w.cfg for k, w in self.workers.items() if k.startswith(uid + ":"))
+                try:
+                    await self._start_one(uid, account.id, cfg, {"login": str(login), "server": server})
+                except Exception as e:
+                    await store.update_account_status(uid, account.id, {"connection": "error", "lastMessage": str(e)[:160]})
+        else:
+            old = await store.get_mt_account(uid)
+            if old and old != account.id:
+                await self._stop_keys([k for k in self.workers if k.startswith(uid + ":")])
+                try:
+                    o = await api.metatrader_account_api.get_account(old)
+                    await o.undeploy()
+                except Exception:
+                    pass
+            await store.save_mt_account(uid, account.id)
         return account.id
 
-    async def start_bot(self, uid: str, cfg: dict):
+    async def _stop_keys(self, keys):
+        for k in keys:
+            w = self.workers.pop(k, None)
+            if w:
+                await w.stop()
+
+    async def _summary(self, uid: str):
+        """Owner: add up all accounts into the main bot doc for the Home screen."""
+        ws = [w for k, w in self.workers.items() if k.startswith(uid + ":")]
+        if not ws:
+            return
+        tot = lambda f: round(sum(float(w.last.get(f) or 0) for w in ws), 2)
+        conn = "connected" if all(w.last.get("connection", "connected") == "connected" for w in ws) else "error"
+        await store.update_bot_status(uid, {
+            "balance": tot("balance"), "equity": tot("equity"), "todayPnl": tot("todayPnl"),
+            "openTrades": int(tot("openTrades")), "connection": conn, "accounts": len(ws),
+            "lastMessage": f"{len(ws)} account(s) chal rahe hain"})
+
+    async def _start_one(self, uid: str, mt_id: str, cfg: dict, meta: dict):
         api = await self._ensure_api()
-        mt_id = await store.get_mt_account(uid)
-        if not mt_id:
-            raise RuntimeError("Broker not linked yet")
         account = await api.metatrader_account_api.get_account(mt_id)
+        if account.state != "DEPLOYED":
+            await account.deploy()
+            await account.wait_connected(timeout_in_seconds=240)
         connection = account.get_streaming_connection()
         await connection.connect()
         await connection.wait_synchronized()
@@ -432,7 +490,7 @@ class EngineManager:
             await asyncio.sleep(0.5)
 
         # Minimum-deposit gate — applies to members, NOT to the owner.
-        if uid != settings.OWNER_UID:
+        if not self._is_owner(uid):
             info = connection.terminal_state.account_information or {}
             balance = info.get("balance", 0)
             if balance < settings.MIN_DEPOSIT:
@@ -446,33 +504,69 @@ class EngineManager:
                     f"Minimum deposit is ${settings.MIN_DEPOSIT:.0f}. "
                     f"Please fund your account to at least that amount.")
 
-        if uid in self.workers:
-            await self.workers[uid].stop()
-        worker = AccountWorker(uid, mt_id, cfg)
-        self.workers[uid] = worker
+        key = f"{uid}:{mt_id}"
+        await self._stop_keys([key])
+        worker = AccountWorker(uid, mt_id, cfg, meta, on_status=self._summary)
+        self.workers[key] = worker
         await worker.start(connection, account)
+
+    async def start_bot(self, uid: str, cfg: dict):
+        if self._is_owner(uid):
+            accs = await store.list_accounts(uid)
+        else:
+            mt = await store.get_mt_account(uid)
+            accs = {mt: {}} if mt else {}
+        if not accs:
+            raise RuntimeError("Broker not linked yet")
+        errors = []
+        for mt_id, meta in accs.items():
+            try:
+                await self._start_one(uid, mt_id, cfg, meta)
+            except Exception as e:
+                errors.append(str(e))
+                if self._is_owner(uid):
+                    await store.update_account_status(uid, mt_id, {"connection": "error", "lastMessage": str(e)[:160]})
+        if len(errors) == len(accs):
+            raise RuntimeError(errors[0])
         await store.update_bot_status(uid, {"enabled": True, "connection": "connected"})
 
     async def stop_bot(self, uid: str):
-        if uid in self.workers:
-            await self.workers[uid].stop()
+        await self._stop_keys([k for k in self.workers if k.startswith(uid + ":")])
         await store.update_bot_status(uid, {"enabled": False})
+
+    async def remove_account(self, uid: str, mt_id: str):
+        await self._stop_keys([f"{uid}:{mt_id}"])
+        api = await self._ensure_api()
+        try:
+            a = await api.metatrader_account_api.get_account(mt_id)
+            await a.undeploy()
+        except Exception:
+            pass
+        await store.remove_account(uid, mt_id)
+        await self._summary(uid)
 
     async def panic(self, uid: str):
         api = await self._ensure_api()
-        mt_id = await store.get_mt_account(uid)
-        if mt_id:
-            account = await api.metatrader_account_api.get_account(mt_id)
-            connection = account.get_rpc_connection()
-            await connection.connect()
-            await connection.wait_synchronized()
-            for p in await connection.get_positions():
-                await connection.close_position(p["id"])
-            for o in await connection.get_orders():
-                try:
-                    await connection.cancel_order(o["id"])
-                except Exception:
-                    pass
+        if self._is_owner(uid):
+            ids = list((await store.list_accounts(uid)).keys())
+        else:
+            mt = await store.get_mt_account(uid)
+            ids = [mt] if mt else []
+        for mt_id in ids:
+            try:
+                account = await api.metatrader_account_api.get_account(mt_id)
+                connection = account.get_rpc_connection()
+                await connection.connect()
+                await connection.wait_synchronized()
+                for p in await connection.get_positions():
+                    await connection.close_position(p["id"])
+                for o in await connection.get_orders():
+                    try:
+                        await connection.cancel_order(o["id"])
+                    except Exception:
+                        pass
+            except Exception:
+                pass
         await self.stop_bot(uid)
         await store.update_bot_status(uid, {"lastMessage": "Emergency stop — all closed"})
 

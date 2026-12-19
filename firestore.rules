@@ -28,6 +28,11 @@ service cloud.firestore {
     // Bot settings/status: member reads/writes their own; owner reads all.
     match /bots/{uid} {
       allow read, write: if isSelf(uid) || isOwner();
+      // owner's multiple broker accounts (status written by the server)
+      match /accounts/{acc} {
+        allow read: if isSelf(uid) || isOwner();
+        allow write: if false;
+      }
     }
 
     // Bridge mapping (MetaApi id): server-only via Admin SDK. Block clients.
