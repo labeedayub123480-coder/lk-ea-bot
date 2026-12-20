@@ -53,9 +53,49 @@ async def get_mt_account(uid: str):
     return doc.to_dict().get("mtAccountId") if doc.exists else None
 
 
+# ---- throttled, non-blocking status writes (protects Firestore quota and the
+# event loop: a slow/failed write must never stop the trading robot) ----
+_VOLATILE = {"balance", "equity", "todayPnl"}
+_HEARTBEAT_SEC = 120
+_sent: dict = {}          # path -> (last payload, last write time)
+_pause_until = 0.0        # after a quota error, skip writes for a while
+
+
+async def _status_write(path: tuple, data: dict):
+    global _pause_until
+    import asyncio, time
+    now = time.time()
+    prev, t = _sent.get(path, ({}, 0.0))
+    merged = {**prev, **data}
+    changed = any(prev.get(k) != v for k, v in data.items() if k not in _VOLATILE)
+    if not changed and now - t < _HEARTBEAT_SEC:
+        _sent[path] = (merged, t)
+        return
+    if now < _pause_until and "enabled" not in data:
+        _sent[path] = (merged, t)
+        return
+    payload = {k: v for k, v in merged.items() if k != "updatedAt"} if not changed else dict(data)
+    if changed:
+        payload.update({k: merged[k] for k in _VOLATILE if k in merged})
+    payload["updatedAt"] = firestore.SERVER_TIMESTAMP
+
+    def _w():
+        ref = db()
+        for i, part in enumerate(path):
+            ref = ref.collection(part) if i % 2 == 0 else ref.document(part)
+        ref.set(payload, merge=True, timeout=8, retry=None)
+    try:
+        await asyncio.wait_for(asyncio.to_thread(_w), 10)
+        _sent[path] = (merged, now)
+    except Exception as e:
+        _sent[path] = (merged, t)
+        if "429" in str(e) or "Quota" in str(e) or "RESOURCE_EXHAUSTED" in str(e):
+            _pause_until = now + 300
+        print(f"status write skipped {path[-1]}: {str(e)[:120]}", flush=True)
+
+
 async def update_bot_status(uid: str, data: dict):
-    data["updatedAt"] = firestore.SERVER_TIMESTAMP
-    db().collection("bots").document(uid).set(data, merge=True)
+    await _status_write(("bots", uid), dict(data))
 
 
 def encrypt(secret: str) -> str:
@@ -108,8 +148,7 @@ async def remove_account(uid: str, account_id: str):
 
 
 async def update_account_status(uid: str, account_id: str, data: dict):
-    data["updatedAt"] = firestore.SERVER_TIMESTAMP
-    db().collection("bots").document(uid).collection("accounts").document(account_id).set(data, merge=True)
+    await _status_write(("bots", uid, "accounts", account_id), dict(data))
 
 
 async def get_account_status(uid: str, account_id: str) -> dict:
