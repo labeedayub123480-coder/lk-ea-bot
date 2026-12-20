@@ -52,6 +52,7 @@ class AccountWorker:
         self.meta = meta or {}
         self.on_status = on_status
         self.last = {}
+        self.last_ok = time.time()
         self.mt_account_id = mt_account_id
         self.cfg = cfg
         self.is_owner = uid == settings.OWNER_UID
@@ -189,6 +190,7 @@ class AccountWorker:
                 info = terminal.account_information
                 if not info:
                     await asyncio.sleep(5); continue
+                self.last_ok = time.time()
                 equity = info["equity"]
                 await self._new_day(equity)
                 positions = self._mine(terminal.positions, symbol)
@@ -344,6 +346,7 @@ class AccountWorker:
                 price = terminal.price(symbol)
                 if not info or not price:
                     await asyncio.sleep(5); continue
+                self.last_ok = time.time()
                 await self._new_day(info["equity"])
                 positions = self._mine(terminal.positions, symbol)
                 orders = self._mine(terminal.orders, symbol)
@@ -451,6 +454,27 @@ class EngineManager:
                     pass
             await store.save_mt_account(uid, account.id)
         return account.id
+
+    async def watchdog(self):
+        """If a worker gets no data from MetaApi for 10 min, reconnect it."""
+        while True:
+            await asyncio.sleep(60)
+            for key, w in list(self.workers.items()):
+                if time.time() - w.last_ok < 600:
+                    continue
+                uid, mt_id = key.split(":", 1)
+                w.last_ok = time.time()          # back-off: next try in 10 min
+                try:
+                    if w.is_owner:
+                        await store.update_account_status(uid, mt_id, {"lastMessage": "Broker se dobara jud raha hai…"})
+                    try:
+                        await w.connection.close()
+                    except Exception:
+                        pass
+                    await asyncio.wait_for(self._start_one(uid, mt_id, w.cfg, w.meta), 300)
+                    print(f"watchdog: reconnected {key}", flush=True)
+                except Exception as e:
+                    print(f"watchdog: reconnect failed {key}: {e}", flush=True)
 
     async def _stop_keys(self, keys):
         for k in keys:

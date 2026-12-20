@@ -33,6 +33,7 @@ async def _startup():
     store.init()
     asyncio.create_task(_keep_alive())
     asyncio.create_task(_restore_bots())
+    asyncio.create_task(engine.watchdog())
 
 
 async def _keep_alive():
