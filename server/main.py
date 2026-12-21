@@ -52,6 +52,8 @@ async def _keep_alive():
 async def _restore_bots():
     """After a server restart, switch back on every robot that was ON."""
     await asyncio.sleep(5)
+    if os.environ.get("RESTORE_BOTS", "1") == "0":
+        return
     try:
         docs = store.db().collection("bots").where("enabled", "==", True).stream()
         for d in docs:
