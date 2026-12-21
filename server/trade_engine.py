@@ -55,7 +55,7 @@ class AccountWorker:
         self.last = {}
         self.last_ok = time.time()
         self.mt_account_id = mt_account_id
-        self.cfg = {**cfg, "symbol": fx.SYMBOL}
+        self.cfg = {**cfg, "symbol": cfg.get("symbol") if str(cfg.get("symbol", "")).startswith(fx.SYMBOL) else fx.SYMBOL}
         self.is_owner = uid == settings.OWNER_UID
         self.running = False
         self._task = None
@@ -278,7 +278,7 @@ class AccountWorker:
     # ============================ EURUSD (owner + members) ============================
     async def _closed_candles(self, tf: str, secs: int, limit: int = 400):
         now = dt.datetime.now(dt.timezone.utc)
-        cs = await self.account.get_historical_candles(fx.SYMBOL, tf, None, limit)
+        cs = await self.account.get_historical_candles(self.cfg["symbol"], tf, None, limit)
         out = []
         for c in sorted(cs, key=lambda x: x["time"]):
             t = c["time"] if isinstance(c["time"], dt.datetime) else dt.datetime.fromisoformat(str(c["time"]).replace("Z", "+00:00"))
@@ -298,7 +298,7 @@ class AccountWorker:
         """Back-tested EURUSD strategies (see eur_strategy.py). Trades only on a
         freshly closed D1/H4 candle (<= 30 min old), one position per strategy."""
         terminal = connection.terminal_state
-        symbol = fx.SYMBOL
+        symbol = self.cfg["symbol"]
         done = {"D1": None, "H4": None}
         next_fetch = 0.0
         while self.running:
@@ -548,29 +548,8 @@ class EngineManager:
                 "reliability": "regular",
             })
         await account.deploy()
-        await account.wait_connected(timeout_in_seconds=240)
-        if self._is_owner(uid):
-            await store.add_account(uid, account.id, login, server)
-            await store.update_account_status(uid, account.id, {
-                "login": str(login), "server": server, "connection": "connected",
-                "lastMessage": "Linked — Robot ON karte hi chalega"})
-            # owner robot already running? start this new account right away
-            if any(k.startswith(uid + ":") for k in self.workers):
-                cfg = next(w.cfg for k, w in self.workers.items() if k.startswith(uid + ":"))
-                try:
-                    await self._start_one(uid, account.id, cfg, {"login": str(login), "server": server})
-                except Exception as e:
-                    await store.update_account_status(uid, account.id, {"connection": "error", "lastMessage": str(e)[:160]})
-        else:
-            old = await store.get_mt_account(uid)
-            if old and old != account.id:
-                await self._stop_keys([k for k in self.workers if k.startswith(uid + ":")])
-                try:
-                    o = await api.metatrader_account_api.get_account(old)
-                    await o.undeploy()
-                except Exception:
-                    pass
-            await store.save_mt_account(uid, account.id)
+        # Do not keep the app waiting: finish linking in the background.
+        asyncio.create_task(self._finish_link(uid, account, login, server))
         return account.id
 
     async def watchdog(self):
@@ -593,6 +572,42 @@ class EngineManager:
                     print(f"watchdog: reconnected {key}", flush=True)
                 except Exception as e:
                     print(f"watchdog: reconnect failed {key}: {e}", flush=True)
+
+    async def _finish_link(self, uid, account, login, server):
+        """Runs after /bridge/connect returned: save the account, wait for the
+        broker login, then (owner) start it if the robot is running."""
+        try:
+            if self._is_owner(uid):
+                await store.add_account(uid, account.id, login, server)
+            else:
+                old = await store.get_mt_account(uid)
+                if old and old != account.id:
+                    await self._stop_keys([k for k in self.workers if k.startswith(uid + ":")])
+                    try:
+                        o = await self.api.metatrader_account_api.get_account(old)
+                        await o.undeploy()
+                    except Exception:
+                        pass
+                await store.save_mt_account(uid, account.id)
+        except Exception as e:
+            print(f"link save failed {uid}: {e}", flush=True)
+        upd = (lambda d: store.update_account_status(uid, account.id, d)) if self._is_owner(uid) \
+            else (lambda d: store.update_bot_status(uid, d))
+        await upd({"login": str(login), "server": server, "connection": "connecting",
+                   "lastMessage": "Broker se jud raha hai…"})
+        try:
+            await account.wait_connected(timeout_in_seconds=600)
+        except Exception:
+            await upd({"connection": "error",
+                       "lastMessage": "Broker login fail — login, trading password aur server check karein"})
+            return
+        await upd({"connection": "connected", "lastMessage": "Linked — Robot ON karte hi chalega"})
+        if self._is_owner(uid) and any(k.startswith(uid + ":") for k in self.workers):
+            cfg = next(w.cfg for k, w in self.workers.items() if k.startswith(uid + ":"))
+            try:
+                await self._start_one(uid, account.id, cfg, {"login": str(login), "server": server})
+            except Exception as e:
+                await upd({"connection": "error", "lastMessage": str(e)[:160]})
 
     async def _stop_keys(self, keys):
         for k in keys:
@@ -621,7 +636,11 @@ class EngineManager:
         connection = account.get_streaming_connection()
         await connection.connect()
         await connection.wait_synchronized()
-        symbol = fx.SYMBOL
+        # broker symbol name: EURUSD, EURUSDm, EURUSD.raw ...
+        names = [x.get("symbol", "") for x in (connection.terminal_state.specifications or [])]
+        cands = sorted([n for n in names if n.upper().startswith(fx.SYMBOL)], key=len)
+        symbol = fx.SYMBOL if fx.SYMBOL in names or not cands else cands[0]
+        cfg = {**cfg, "symbol": symbol}
         try:
             await connection.subscribe_to_market_data(symbol)
         except Exception as e:
@@ -684,7 +703,14 @@ class EngineManager:
             await a.undeploy()
         except Exception:
             pass
-        await store.remove_account(uid, mt_id)
+        try:
+            await a.remove()
+        except Exception:
+            pass
+        try:
+            await store.remove_account(uid, mt_id)
+        except Exception as e:
+            print(f"remove save failed {uid}: {e}", flush=True)
         await self._summary(uid)
 
     async def panic(self, uid: str):
