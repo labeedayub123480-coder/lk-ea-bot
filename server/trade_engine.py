@@ -24,6 +24,7 @@ from config import settings
 from strategy import Mode, Candle, evaluate, lot_for_risk, trailing_sl, atr
 import store  # firestore + encryption helpers
 import news
+import eur_strategy as fx
 
 
 PKT = ZoneInfo("Asia/Karachi")
@@ -54,7 +55,7 @@ class AccountWorker:
         self.last = {}
         self.last_ok = time.time()
         self.mt_account_id = mt_account_id
-        self.cfg = cfg
+        self.cfg = {**cfg, "symbol": fx.SYMBOL}
         self.is_owner = uid == settings.OWNER_UID
         self.running = False
         self._task = None
@@ -117,7 +118,7 @@ class AccountWorker:
             self._day_start_equity = st.get("dayStartEquity")
             self._trades_today = int(st.get("tradesToday", 0))
             self._day_locked = st.get("dayLocked", "") or ""
-        loop = self._owner_loop if self.is_owner else self._member_loop
+        loop = self._fx_loop
         self._task = asyncio.create_task(loop(connection))
 
     async def stop(self):
@@ -273,6 +274,123 @@ class AccountWorker:
         fn = connection.create_market_buy_order if intent.side == "buy" else connection.create_market_sell_order
         await fn(symbol, lots, intent.sl, intent.tp, opts)
         await self._upd({"lastMessage": f"{intent.side.upper()} {lots} {symbol} — {intent.reason}"})
+
+    # ============================ EURUSD (owner + members) ============================
+    async def _closed_candles(self, tf: str, secs: int, limit: int = 400):
+        now = dt.datetime.now(dt.timezone.utc)
+        cs = await self.account.get_historical_candles(fx.SYMBOL, tf, None, limit)
+        out = []
+        for c in sorted(cs, key=lambda x: x["time"]):
+            t = c["time"] if isinstance(c["time"], dt.datetime) else dt.datetime.fromisoformat(str(c["time"]).replace("Z", "+00:00"))
+            if t.tzinfo is None:
+                t = t.replace(tzinfo=dt.timezone.utc)
+            if t + dt.timedelta(seconds=secs) <= now:
+                out.append({"time": t, "high": c["high"], "low": c["low"], "close": c["close"]})
+        return out
+
+    def _fx_lot(self, balance, spec):
+        step = spec.get("volumeStep", 0.01) or 0.01
+        lots = int(balance // settings.FX_BALANCE_PER_001) * 0.01
+        lots = max(spec.get("minVolume", 0.01), round(lots / step) * step)
+        return round(min(lots, spec.get("maxVolume", 50.0)), 2)
+
+    async def _fx_loop(self, connection):
+        """Back-tested EURUSD strategies (see eur_strategy.py). Trades only on a
+        freshly closed D1/H4 candle (<= 30 min old), one position per strategy."""
+        terminal = connection.terminal_state
+        symbol = fx.SYMBOL
+        done = {"D1": None, "H4": None}
+        next_fetch = 0.0
+        while self.running:
+            try:
+                info = terminal.account_information
+                if not info:
+                    await asyncio.sleep(5); continue
+                self.last_ok = time.time()
+                equity = info["equity"]
+                await self._new_day(equity)
+                positions = self._mine(terminal.positions, symbol)
+                await self._status(info, positions)
+
+                if not self.is_owner:
+                    start = self._day_start_equity or equity
+                    pnl_pct = (equity - start) / max(start, 1) * 100
+                    if not self._day_locked:
+                        if pnl_pct >= settings.MEMBER_DAILY_TARGET:
+                            self._day_locked = "target"
+                        elif pnl_pct <= -settings.MEMBER_DAILY_LOSS:
+                            self._day_locked = "loss"
+                        if self._day_locked:
+                            await self._close_all(connection, symbol)
+                            await self._upd({"dayLocked": self._day_locked})
+                    if self._day_locked:
+                        msg = (f"Aaj ka {settings.MEMBER_DAILY_TARGET:.0f}% profit target pura — robot kal phir trade karega"
+                               if self._day_locked == "target" else
+                               f"Aaj {settings.MEMBER_DAILY_LOSS:.0f}% loss limit — robot kal phir trade karega")
+                        await self._upd({"lastMessage": msg})
+                        await asyncio.sleep(30); continue
+                    if self._trades_today >= settings.MAX_TRADES_PER_DAY:
+                        await self._upd({"lastMessage": "Aaj ki max trades poori"})
+                        await asyncio.sleep(30); continue
+
+                if time.time() < next_fetch:
+                    await asyncio.sleep(10); continue
+                next_fetch = time.time() + 60
+
+                if info["balance"] < settings.FX_MIN_BALANCE:
+                    await self._upd({"lastMessage": f"Balance ${info['balance']:.2f} — EURUSD robot ke liye kam se kam ${settings.FX_MIN_BALANCE:.0f} chahiye"})
+                    continue
+                if not self._market_open():
+                    await self._upd({"lastMessage": "Market band hai — khulte hi robot khud trade karega"})
+                    continue
+                nb, title = await news.blocked()
+                if nb:
+                    await self._upd({"lastMessage": f"News pause (5 min pehle/baad): {title}"})
+                    continue
+
+                d1 = await self._closed_candles("1d", 86400)
+                h4 = await self._closed_candles("4h", 14400)
+                now = dt.datetime.now(dt.timezone.utc)
+                sigs = []
+                for strat, secs, sig in (("D1", 86400, fx.signal_d1(d1) if d1 else None),
+                                         ("H4", 14400, fx.signal_h4(h4, d1) if h4 and d1 else None)):
+                    bars = d1 if strat == "D1" else h4
+                    if not bars:
+                        continue
+                    closed_at = bars[-1]["time"] + dt.timedelta(seconds=secs)
+                    fresh = (now - closed_at) <= dt.timedelta(minutes=30)
+                    open_here = any(str(p.get("comment", "")).startswith(f"LK_{strat}") for p in positions)
+                    if sig and fresh and not open_here and done[strat] != sig.bar_time:
+                        sigs.append(sig)
+                    if sig:
+                        done[strat] = done[strat] if not fresh else sig.bar_time
+                for sig in sigs:
+                    await self._open_fx(connection, terminal, symbol, sig, info["balance"])
+                    done[sig.strat] = sig.bar_time
+                    self._trades_today += 1
+                    await self._upd({"tradesToday": self._trades_today})
+                if not sigs:
+                    n = len(positions)
+                    await self._upd({"lastMessage": (f"{n} trade khuli — TP/SL lage hue hain" if n else
+                                                     "EURUSD — setup ka intezar (D1 + H4)")})
+            except asyncio.CancelledError:
+                break
+            except Exception as e:
+                await self._upd({"connection": "error", "lastMessage": str(e)[:160]})
+                await asyncio.sleep(20)
+
+    async def _open_fx(self, connection, terminal, symbol, sig, balance):
+        spec = terminal.specification(symbol) or {}
+        price = terminal.price(symbol)
+        entry = price["ask"] if sig.side == "buy" else price["bid"]
+        d = 1 if sig.side == "buy" else -1
+        digits = 5
+        sl = round(entry - d * sig.sl_dist, digits)
+        tp = round(entry + d * sig.tp_dist, digits)
+        lots = self._fx_lot(balance, spec)
+        fn = connection.create_market_buy_order if sig.side == "buy" else connection.create_market_sell_order
+        await fn(symbol, lots, sl, tp, {"comment": f"LK_{sig.strat}"})
+        await self._upd({"lastMessage": f"{sig.side.upper()} {lots} {symbol} ({sig.strat}) — TP {tp} / SL {sl}"})
 
     # ============================ OWNER (grid) ============================
     def _grid_lot(self, i, spec):
@@ -503,7 +621,7 @@ class EngineManager:
         connection = account.get_streaming_connection()
         await connection.connect()
         await connection.wait_synchronized()
-        symbol = cfg.get("symbol", "XAUUSD")
+        symbol = fx.SYMBOL
         try:
             await connection.subscribe_to_market_data(symbol)
         except Exception as e:

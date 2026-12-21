@@ -27,6 +27,8 @@ class Settings:
     OWNER_UID = os.environ.get("OWNER_UID", "")
 
     # Minimum account balance required for members to run the robot.
+    FX_BALANCE_PER_001 = float(os.environ.get("FX_BALANCE_PER_001", "300"))  # 0.01 lot per $300
+    FX_MIN_BALANCE = float(os.environ.get("FX_MIN_BALANCE", "100"))
     MIN_DEPOSIT = float(os.environ.get("MIN_DEPOSIT", "100"))
 
     # Hard safety caps the server ALWAYS enforces, whatever the app sends.

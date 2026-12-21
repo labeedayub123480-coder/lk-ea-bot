@@ -1,4 +1,4 @@
-"""High-impact USD news filter (ForexFactory weekly calendar, free feed).
+"""High-impact USD/EUR news filter (ForexFactory weekly calendar, free feed).
 
 No new trades / pending orders from NEWS_MINUTES before until NEWS_MINUTES
 after any high-impact USD event. Applies to owner AND members.
@@ -24,7 +24,7 @@ async def _refresh():
                 if r.status_code != 200:
                     continue
                 for e in r.json():
-                    if e.get("country") == "USD" and e.get("impact") == "High":
+                    if e.get("country") in ("USD", "EUR") and e.get("impact") == "High":
                         try:
                             t = dt.datetime.fromisoformat(e["date"]).astimezone(dt.timezone.utc)
                         except Exception:
