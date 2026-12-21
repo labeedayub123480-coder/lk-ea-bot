@@ -139,11 +139,12 @@ class _BotControlScreenState extends State<BotControlScreen> {
   bool get _isOwner => widget.user.plan == 'owner';
 
   Widget _ownerGridInfo() => const SectionCard(
-        title: 'Owner Grid System',
+        title: 'EURUSD Robot (D1 + H4)',
         child: Text(
-          'BUY STOP upar + SELL STOP neeche (10-10 levels), lot 0.01 se double. '
-          'Kai trades ek saath, SL profit ke peeche chalta hai. '
-          'Koi daily limit / max trades nahi. News se 5 min pehle/baad pause.',
+          'Sirf EURUSD. 10 saal ke backtest me ~94% win rate. '
+          'Har trade ke saath TP + SL. Hafte me ~1 trade (sirf achha setup). '
+          '0.01 lot har \$300 par, \$100 se kam balance par trade nahi. '
+          'USD/EUR news se 5 min pehle/baad pause.',
           style: TextStyle(color: AppColors.textMid, height: 1.4),
         ),
       );

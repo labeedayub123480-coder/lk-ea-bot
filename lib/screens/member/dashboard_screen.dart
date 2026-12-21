@@ -177,7 +177,7 @@ class _MarketOverview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rows = [
-      ('XAUUSD', 'Bullish', AppColors.green),
+      ('EURUSD', 'Bullish', AppColors.green),
       ('EURUSD', 'Neutral', AppColors.textMid),
       ('US30', 'Bullish', AppColors.green),
       ('GBPUSD', 'Bearish', AppColors.red),
