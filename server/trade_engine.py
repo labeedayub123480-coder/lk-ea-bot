@@ -674,6 +674,17 @@ class EngineManager:
     async def start_bot(self, uid: str, cfg: dict):
         if self._is_owner(uid):
             accs = await store.list_accounts(uid)
+            # MetaApi is the source of truth: keep only accounts that exist there,
+            # and add any account linked under this uid that Firestore missed.
+            try:
+                api = await self._ensure_api()
+                live = {a.id: a for a in await api.metatrader_account_api.get_accounts_with_infinite_scroll_pagination()}
+                accs = {k: v for k, v in accs.items() if k in live}
+                for a in live.values():
+                    if a.name == f"lk-{uid}" and a.id not in accs:
+                        accs[a.id] = {"login": str(a.login), "server": a.server}
+            except Exception as e:
+                print(f"account list from MetaApi failed: {e}", flush=True)
         else:
             mt = await store.get_mt_account(uid)
             accs = {mt: {}} if mt else {}

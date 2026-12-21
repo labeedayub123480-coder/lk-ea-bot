@@ -13,6 +13,8 @@ Run locally:   uvicorn main:app --reload
 Deploy:        set env vars (see config.py) and run uvicorn on the host.
 """
 from fastapi import FastAPI, Header, HTTPException
+from fastapi.responses import HTMLResponse
+import html as _html
 from pydantic import BaseModel
 from typing import Optional
 
@@ -177,3 +179,35 @@ async def ai_scan(req: ScanReq, authorization: str = Header(None)):
         return await scan_chart(req.image)
     except Exception as e:
         raise HTTPException(400, str(e))
+
+
+@app.get("/live", response_class=HTMLResponse)
+async def live(k: str = ""):
+    """Read-only live robot status for the owner (secret link, no Firestore)."""
+    if not os.environ.get("LIVE_KEY") or k != os.environ["LIVE_KEY"]:
+        raise HTTPException(404, "Not found")
+    rows = []
+    for key, w in engine.workers.items():
+        if not key.startswith(settings.OWNER_UID + ":"):
+            continue
+        t = w.connection.terminal_state if w.connection else None
+        info = (t.account_information or {}) if t else {}
+        pos = w._mine(t.positions, w.cfg["symbol"]) if t else []
+        p = t.price(w.cfg["symbol"]) if t else None
+        ptxt = "".join(
+            f"<li>{_html.escape(str(x.get('type','')).replace('POSITION_TYPE_',''))} {x.get('volume')} @ {x.get('openPrice')} "
+            f"SL {x.get('stopLoss')} TP {x.get('takeProfit')} | P/L ${x.get('profit', 0):.2f}</li>" for x in pos) or "<li>Koi trade khuli nahi</li>"
+        rows.append(f"""<div class=card><h2>{_html.escape(str(w.meta.get('login','')))} · {_html.escape(str(w.meta.get('server','')))}</h2>
+<p><b>Symbol:</b> {_html.escape(w.cfg['symbol'])} &nbsp; <b>Price:</b> {p['bid'] if p else '-'} / {p['ask'] if p else '-'}</p>
+<p><b>Balance:</b> ${info.get('balance', 0):.2f} &nbsp; <b>Equity:</b> ${info.get('equity', 0):.2f}</p>
+<p><b>Robot:</b> {_html.escape(str(w.last.get('lastMessage', 'Shuru ho raha hai…')))}</p>
+<p><b>Market:</b> {'Khula' if w._market_open() else 'Band'} &nbsp; <b>Aaj trades:</b> {w._trades_today}</p>
+<h3>Khuli trades</h3><ul>{ptxt}</ul></div>""")
+    body = "".join(rows) or "<div class=card><h2>Robot OFF</h2><p>Koi account chal nahi raha.</p></div>"
+    now = __import__("datetime").datetime.now(__import__("zoneinfo").ZoneInfo("Asia/Karachi")).strftime("%d %b %Y, %I:%M:%S %p PKT")
+    return f"""<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<meta http-equiv=refresh content=15><title>LK EA BOT Live</title><style>
+body{{background:#0b1426;color:#e8eef9;font-family:system-ui,sans-serif;margin:0;padding:16px}}
+h1{{color:#e8b84b;font-size:22px}} .card{{background:#13203a;border:1px solid #24365c;border-radius:14px;padding:14px;margin:12px 0}}
+h2{{font-size:17px;margin:0 0 8px}} h3{{font-size:15px;color:#e8b84b}} p{{margin:6px 0}} small{{color:#8da2c6}}</style></head>
+<body><h1>LK EA BOT · Live</h1><small>{now} · har 15 second me refresh</small>{body}</body></html>"""
