@@ -366,7 +366,8 @@ class AccountWorker:
                         continue
                     closed_at = bars[-1]["time"] + dt.timedelta(seconds=secs)
                     fresh = (now - closed_at) <= dt.timedelta(minutes=30 if secs > 300 else 3)
-                    open_here = any(str(p.get("comment", "")).split("_")[1:2] == [strat] for p in positions)
+                    # M5B = continuous: a new trade on every signal candle, even with trades open
+                    open_here = strat != "M5B" and any(str(p.get("comment", "")).split("_")[1:2] == [strat] for p in positions)
                     if sig and fresh and not open_here and done[strat] != sig.bar_time:
                         sigs.append(sig)
                     if sig:
