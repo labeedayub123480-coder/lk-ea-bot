@@ -118,7 +118,7 @@ class AccountWorker:
             self._day_start_equity = st.get("dayStartEquity")
             self._trades_today = int(st.get("tradesToday", 0))
             self._day_locked = st.get("dayLocked", "") or ""
-        loop = self._fx_loop
+        loop = self._sar_loop if settings.FX_STRATS.strip() == "SAR" else self._fx_loop
         self._task = asyncio.create_task(loop(connection))
 
     async def stop(self):
@@ -469,6 +469,107 @@ class AccountWorker:
         if sig.strat == "M5":
             self._m5_atr = sig.sl_dist / 8
         await self._upd({"lastMessage": f"{sig.side.upper()} {lots} {symbol} ({sig.strat}) — TP {tp or 'khula'} / SL {sl}"})
+
+    # ============================ SAR (owner's video system) ============================
+    async def _sar_loop(self, connection):
+        """M1 system from the owner's video:
+        - follow the current M1 candle: price below its open -> SELL, above -> BUY
+        - SL trails right behind price (distance D)
+        - an opposite STOP order sits at the SL level, so when price turns the
+          trade closes and the opposite trade opens
+        - when the minute ends, everything is closed and it starts again."""
+        terminal = connection.terminal_state
+        symbol = self.cfg["symbol"]
+        minute = None
+        last_mod = 0.0
+        while self.running:
+            try:
+                info = terminal.account_information
+                price = terminal.price(symbol)
+                if not info or not price:
+                    await asyncio.sleep(2); continue
+                self.last_ok = time.time()
+                await self._new_day(info["equity"])
+                positions = self._mine(terminal.positions, symbol)
+                orders = self._mine(terminal.orders, symbol)
+                await self._status(info, positions)
+                if not self._market_open():
+                    await self._upd({"lastMessage": "Market band hai — khulte hi robot khud trade karega"})
+                    await asyncio.sleep(10); continue
+                nb, title = await news.blocked()
+                if nb:
+                    if positions or orders:
+                        await self._close_all(connection, symbol); await self._cancel_pending(connection, symbol)
+                    await self._upd({"lastMessage": f"News pause (5 min pehle/baad): {title}"})
+                    await asyncio.sleep(5); continue
+
+                now_min = int(time.time() // 60) * 60
+                if minute != now_min:                       # new M1 candle: close all, start again
+                    if positions or orders:
+                        await self._close_all(connection, symbol)
+                        await self._cancel_pending(connection, symbol)
+                    minute = now_min
+                    await asyncio.sleep(1); continue
+                bar = self._bars[-1] if self._bars and self._bars[-1].time == now_min else None
+                if bar is None:
+                    await asyncio.sleep(1); continue
+                bid, ask = price["bid"], price["ask"]
+                D = round(bid * settings.SAR_DIST, 5)
+                spec = terminal.specification(symbol) or {}
+                lots = self._fx_lot(info["balance"], spec)
+
+                if not positions:
+                    if orders and time.time() - last_mod < 5:
+                        await asyncio.sleep(1); continue
+                    if orders:
+                        await self._cancel_pending(connection, symbol)
+                    mid = (bid + ask) / 2
+                    if mid < bar.open:
+                        await connection.create_market_sell_order(symbol, lots, round(ask + D, 5), None, {"comment": "LK_SAR"})
+                        await self._upd({"lastMessage": f"SELL {lots} {symbol} (M1 candle neeche)"})
+                    elif mid > bar.open:
+                        await connection.create_market_buy_order(symbol, lots, round(bid - D, 5), None, {"comment": "LK_SAR"})
+                        await self._upd({"lastMessage": f"BUY {lots} {symbol} (M1 candle upar)"})
+                    self._trades_today += 1
+                    last_mod = time.time()
+                    await asyncio.sleep(1); continue
+
+                p = positions[0]
+                buy = _is_buy(p.get("type"))
+                cur = p.get("stopLoss") or 0.0
+                new_sl = round(bid - D, 5) if buy else round(ask + D, 5)
+                better = (new_sl > cur + 0.00001) if buy else (cur == 0 or new_sl < cur - 0.00001)
+                if better and time.time() - last_mod >= 1.5:
+                    try:
+                        await connection.modify_position(p["id"], stop_loss=new_sl, take_profit=p.get("takeProfit"))
+                        cur = new_sl
+                    except Exception:
+                        pass
+                    last_mod = time.time()
+                # opposite STOP order at the SL level
+                opp_sl = round(cur - D, 5) if buy else round(cur + D, 5)
+                if not orders:
+                    try:
+                        if buy:
+                            await connection.create_stop_sell_order(symbol, lots, cur, round(cur + D, 5), None, {"comment": "LK_SAR"})
+                        else:
+                            await connection.create_stop_buy_order(symbol, lots, cur, round(cur - D, 5), None, {"comment": "LK_SAR"})
+                    except Exception:
+                        pass
+                else:
+                    o = orders[0]
+                    if abs((o.get("openPrice") or 0) - cur) > 0.00001:
+                        try:
+                            await connection.modify_order(o["id"], cur, round(cur + D, 5) if buy else round(cur - D, 5), None)
+                        except Exception:
+                            pass
+                await self._upd({"lastMessage": f"{'BUY' if buy else 'SELL'} khuli — SL {cur} peeche chal raha hai, ulta STOP order wahin laga hai"})
+            except asyncio.CancelledError:
+                break
+            except Exception as e:
+                await self._upd({"connection": "error", "lastMessage": str(e)[:160]})
+                await asyncio.sleep(3)
+            await asyncio.sleep(1)
 
     # ============================ OWNER (grid) ============================
     def _grid_lot(self, i, spec):
