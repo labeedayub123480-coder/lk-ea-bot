@@ -299,7 +299,7 @@ class AccountWorker:
         freshly closed D1/H4 candle (<= 30 min old), one position per strategy."""
         terminal = connection.terminal_state
         symbol = self.cfg["symbol"]
-        done = {"D1": None, "H4": None}
+        done = {"D1": None, "H4": None, "M5": None, "M5B": None}
         next_fetch = 0.0
         while self.running:
             try:
@@ -334,6 +334,7 @@ class AccountWorker:
                         await asyncio.sleep(30); continue
 
                 await self._trail_m5(connection, terminal, symbol, positions)
+                await self._manage_m5b(connection, terminal, symbol, positions)
                 if time.time() < next_fetch:
                     await asyncio.sleep(10); continue
                 next_fetch = time.time() + 30
@@ -352,19 +353,20 @@ class AccountWorker:
                 strats = [x.strip() for x in settings.FX_STRATS.split(",") if x.strip()]
                 d1 = await self._closed_candles("1d", 86400) if ("D1" in strats or "H4" in strats) else []
                 h4 = await self._closed_candles("4h", 14400) if "H4" in strats else []
-                m5 = await self._closed_candles("5m", 300, 300) if "M5" in strats else []
+                m5 = await self._closed_candles("5m", 300, 300) if ("M5" in strats or "M5B" in strats) else []
                 now = dt.datetime.now(dt.timezone.utc)
                 sigs = []
                 plan = []
                 if "D1" in strats: plan.append(("D1", 86400, d1, fx.signal_d1(d1) if d1 else None))
                 if "H4" in strats: plan.append(("H4", 14400, h4, fx.signal_h4(h4, d1) if h4 and d1 else None))
                 if "M5" in strats: plan.append(("M5", 300, m5, fx.signal_m5(m5) if m5 else None))
+                if "M5B" in strats: plan.append(("M5B", 300, m5, fx.signal_m5b(m5) if m5 else None))
                 for strat, secs, bars, sig in plan:
                     if not bars:
                         continue
                     closed_at = bars[-1]["time"] + dt.timedelta(seconds=secs)
                     fresh = (now - closed_at) <= dt.timedelta(minutes=30 if secs > 300 else 3)
-                    open_here = any(str(p.get("comment", "")).startswith(f"LK_{strat}") for p in positions)
+                    open_here = any(str(p.get("comment", "")).split("_")[1:2] == [strat] for p in positions)
                     if sig and fresh and not open_here and done[strat] != sig.bar_time:
                         sigs.append(sig)
                     if sig:
@@ -391,7 +393,7 @@ class AccountWorker:
         if not price:
             return
         for p in positions:
-            if not str(p.get("comment", "")).startswith("LK_M5"):
+            if str(p.get("comment", "")).split("_")[1:2] != ["M5"]:
                 continue
             atr_ = a or abs((p.get("takeProfit") or p["openPrice"]) - p["openPrice"]) / 2
             if not atr_:
@@ -409,6 +411,46 @@ class AccountWorker:
                 except Exception:
                     pass
 
+    async def _manage_m5b(self, connection, terminal, symbol, positions):
+        """M5B: breakeven at +5 ATR, then trail 5 ATR behind price; close after 8 hours."""
+        price = terminal.price(symbol)
+        if not price:
+            return
+        now = dt.datetime.now(dt.timezone.utc)
+        for p in positions:
+            parts = str(p.get("comment", "")).split("_")
+            if parts[1:2] != ["M5B"]:
+                continue
+            try:
+                atr_ = int(parts[2]) / 1e6
+            except Exception:
+                atr_ = 0.0
+            opened = p.get("time")
+            if isinstance(opened, dt.datetime):
+                if opened.tzinfo is None:
+                    opened = opened.replace(tzinfo=dt.timezone.utc)
+                if now - opened > dt.timedelta(hours=fx.M5B_MAX_HOURS):
+                    try:
+                        await connection.close_position(p["id"])
+                        await self._upd({"lastMessage": "M5B trade 8 ghante baad band ki"})
+                    except Exception:
+                        pass
+                    continue
+            if not atr_:
+                continue
+            buy = _is_buy(p.get("type")); e = p["openPrice"]; cur = p.get("stopLoss") or 0.0
+            mark = price["bid"] if buy else price["ask"]
+            fav = (mark - e) if buy else (e - mark)
+            if fav < fx.M5B_BE_ATR * atr_:
+                continue
+            new = max(e + 0.00006, mark - fx.M5B_TRAIL_ATR * atr_) if buy else min(e - 0.00006, mark + fx.M5B_TRAIL_ATR * atr_)
+            new = round(new, 5)
+            if (buy and new > cur + 0.00001) or ((not buy) and (cur == 0 or new < cur - 0.00001)):
+                try:
+                    await connection.modify_position(p["id"], stop_loss=new, take_profit=p.get("takeProfit"))
+                except Exception:
+                    pass
+
     async def _open_fx(self, connection, terminal, symbol, sig, balance):
         spec = terminal.specification(symbol) or {}
         price = terminal.price(symbol)
@@ -416,13 +458,16 @@ class AccountWorker:
         d = 1 if sig.side == "buy" else -1
         digits = 5
         sl = round(entry - d * sig.sl_dist, digits)
-        tp = round(entry + d * sig.tp_dist, digits)
+        tp = round(entry + d * sig.tp_dist, digits) if sig.tp_dist > 0 else None
         lots = self._fx_lot(balance, spec)
         fn = connection.create_market_buy_order if sig.side == "buy" else connection.create_market_sell_order
-        await fn(symbol, lots, sl, tp, {"comment": f"LK_{sig.strat}"})
+        comment = f"LK_{sig.strat}"
+        if sig.strat == "M5B":   # keep ATR (in 0.01 pip) in the comment for trailing after restarts
+            comment += f"_{int(round(sig.sl_dist / fx.M5B_SL_ATR * 1e6))}"
+        await fn(symbol, lots, sl, tp, {"comment": comment})
         if sig.strat == "M5":
             self._m5_atr = sig.sl_dist / 8
-        await self._upd({"lastMessage": f"{sig.side.upper()} {lots} {symbol} ({sig.strat}) — TP {tp} / SL {sl}"})
+        await self._upd({"lastMessage": f"{sig.side.upper()} {lots} {symbol} ({sig.strat}) — TP {tp or 'khula'} / SL {sl}"})
 
     # ============================ OWNER (grid) ============================
     def _grid_lot(self, i, spec):

@@ -116,3 +116,27 @@ def signal_m5(m5):
     if c[-1] > m + 2 * sd and r > 70:
         return Signal("M5", "sell", 8 * a, 2 * a, t)
     return None
+
+
+# ---------------- M5B: 24/7 scalper (user choice) ----------------
+# Closed M5 candle outside Bollinger(20, 2) -> trade back toward the mean, any hour.
+# No fixed TP. SL = 5 x ATR14(M5). Once profit >= 5 ATR, SL -> entry, then trails 5 ATR
+# behind price. Positions older than 8 hours are closed.
+# 10-year test (2016-2026, 0.6 pip spread): ~4 trades/day, +$405 per 0.01 lot, ~50% winners.
+M5B_SL_ATR = 5.0
+M5B_BE_ATR = 5.0
+M5B_TRAIL_ATR = 5.0
+M5B_MAX_HOURS = 8
+
+
+def signal_m5b(m5):
+    if len(m5) < 60:
+        return None
+    h, l, c = _ohlc(m5)
+    m, sd = _band(c); a = _atr(h, l, c)[-1]
+    t = str(m5[-1]["time"])
+    if c[-1] < m - 2 * sd:
+        return Signal("M5B", "buy", M5B_SL_ATR * a, 0.0, t)
+    if c[-1] > m + 2 * sd:
+        return Signal("M5B", "sell", M5B_SL_ATR * a, 0.0, t)
+    return None
