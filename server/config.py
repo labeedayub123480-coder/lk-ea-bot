@@ -28,6 +28,7 @@ class Settings:
 
     # Minimum account balance required for members to run the robot.
     FX_BALANCE_PER_001 = float(os.environ.get("FX_BALANCE_PER_001", "300"))  # 0.01 lot per $300
+    FX_STRATS = os.environ.get("FX_STRATS", "M5")   # comma list: M5, H4, D1
     FX_MIN_BALANCE = float(os.environ.get("FX_MIN_BALANCE", "100"))
     MIN_DEPOSIT = float(os.environ.get("MIN_DEPOSIT", "100"))
 

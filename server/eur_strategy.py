@@ -90,3 +90,29 @@ def signal_h4(h4, d1):
     if (not up) and c[-1] > m + 2 * sd:
         return Signal("H4", "sell", 5 * a, 0.5 * a, t)
     return None
+
+
+# ---------------- M5 scalper (user request: continuous scalping, SL trails profit) ----------------
+# Asia session (22:00-05:59 UTC) Bollinger/RSI reversion on closed M5 candles.
+# TP = 2 x ATR14(M5), SL = 8 x ATR; at +0.5 ATR profit SL -> entry, then trails 1 ATR behind price.
+# 10-year test: ~94% win rate, ~9 trades/week, slightly negative after costs.
+M5_BE_ATR = 0.5
+M5_TRAIL_ATR = 1.0
+
+
+def signal_m5(m5):
+    if len(m5) < 60:
+        return None
+    h, l, c = _ohlc(m5)
+    t_end = m5[-1]["time"]
+    hr = (t_end.hour + (1 if t_end.minute >= 55 else 0)) % 24 if hasattr(t_end, "hour") else 0
+    asia = hr >= 22 or hr <= 5
+    if not asia:
+        return None
+    m, sd = _band(c); r = _rsi(c)[-1]; a = _atr(h, l, c)[-1]
+    t = str(t_end)
+    if c[-1] < m - 2 * sd and r < 30:
+        return Signal("M5", "buy", 8 * a, 2 * a, t)
+    if c[-1] > m + 2 * sd and r > 70:
+        return Signal("M5", "sell", 8 * a, 2 * a, t)
+    return None

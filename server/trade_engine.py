@@ -333,9 +333,10 @@ class AccountWorker:
                         await self._upd({"lastMessage": "Aaj ki max trades poori"})
                         await asyncio.sleep(30); continue
 
+                await self._trail_m5(connection, terminal, symbol, positions)
                 if time.time() < next_fetch:
                     await asyncio.sleep(10); continue
-                next_fetch = time.time() + 60
+                next_fetch = time.time() + 30
 
                 if info["balance"] < settings.FX_MIN_BALANCE:
                     await self._upd({"lastMessage": f"Balance ${info['balance']:.2f} — EURUSD robot ke liye kam se kam ${settings.FX_MIN_BALANCE:.0f} chahiye"})
@@ -348,17 +349,21 @@ class AccountWorker:
                     await self._upd({"lastMessage": f"News pause (5 min pehle/baad): {title}"})
                     continue
 
-                d1 = await self._closed_candles("1d", 86400)
-                h4 = await self._closed_candles("4h", 14400)
+                strats = [x.strip() for x in settings.FX_STRATS.split(",") if x.strip()]
+                d1 = await self._closed_candles("1d", 86400) if ("D1" in strats or "H4" in strats) else []
+                h4 = await self._closed_candles("4h", 14400) if "H4" in strats else []
+                m5 = await self._closed_candles("5m", 300, 300) if "M5" in strats else []
                 now = dt.datetime.now(dt.timezone.utc)
                 sigs = []
-                for strat, secs, sig in (("D1", 86400, fx.signal_d1(d1) if d1 else None),
-                                         ("H4", 14400, fx.signal_h4(h4, d1) if h4 and d1 else None)):
-                    bars = d1 if strat == "D1" else h4
+                plan = []
+                if "D1" in strats: plan.append(("D1", 86400, d1, fx.signal_d1(d1) if d1 else None))
+                if "H4" in strats: plan.append(("H4", 14400, h4, fx.signal_h4(h4, d1) if h4 and d1 else None))
+                if "M5" in strats: plan.append(("M5", 300, m5, fx.signal_m5(m5) if m5 else None))
+                for strat, secs, bars, sig in plan:
                     if not bars:
                         continue
                     closed_at = bars[-1]["time"] + dt.timedelta(seconds=secs)
-                    fresh = (now - closed_at) <= dt.timedelta(minutes=30)
+                    fresh = (now - closed_at) <= dt.timedelta(minutes=30 if secs > 300 else 3)
                     open_here = any(str(p.get("comment", "")).startswith(f"LK_{strat}") for p in positions)
                     if sig and fresh and not open_here and done[strat] != sig.bar_time:
                         sigs.append(sig)
@@ -372,12 +377,37 @@ class AccountWorker:
                 if not sigs:
                     n = len(positions)
                     await self._upd({"lastMessage": (f"{n} trade khuli — TP/SL lage hue hain" if n else
-                                                     "EURUSD — setup ka intezar (D1 + H4)")})
+                                                     f"EURUSD — setup ka intezar ({settings.FX_STRATS})")})
             except asyncio.CancelledError:
                 break
             except Exception as e:
                 await self._upd({"connection": "error", "lastMessage": str(e)[:160]})
                 await asyncio.sleep(20)
+
+    async def _trail_m5(self, connection, terminal, symbol, positions):
+        """M5 scalps: at +0.5 ATR move SL to entry, then trail 1 ATR behind price."""
+        a = getattr(self, "_m5_atr", None)
+        price = terminal.price(symbol)
+        if not price:
+            return
+        for p in positions:
+            if not str(p.get("comment", "")).startswith("LK_M5"):
+                continue
+            atr_ = a or abs((p.get("takeProfit") or p["openPrice"]) - p["openPrice"]) / 2
+            if not atr_:
+                continue
+            buy = _is_buy(p.get("type")); e = p["openPrice"]; cur = p.get("stopLoss") or 0.0
+            mark = price["bid"] if buy else price["ask"]
+            fav = (mark - e) if buy else (e - mark)
+            if fav < fx.M5_BE_ATR * atr_:
+                continue
+            new = max(e + 0.00002, mark - fx.M5_TRAIL_ATR * atr_) if buy else min(e - 0.00002, mark + fx.M5_TRAIL_ATR * atr_)
+            new = round(new, 5)
+            if (buy and new > cur + 0.00001) or ((not buy) and (cur == 0 or new < cur - 0.00001)):
+                try:
+                    await connection.modify_position(p["id"], stop_loss=new, take_profit=p.get("takeProfit"))
+                except Exception:
+                    pass
 
     async def _open_fx(self, connection, terminal, symbol, sig, balance):
         spec = terminal.specification(symbol) or {}
@@ -390,6 +420,8 @@ class AccountWorker:
         lots = self._fx_lot(balance, spec)
         fn = connection.create_market_buy_order if sig.side == "buy" else connection.create_market_sell_order
         await fn(symbol, lots, sl, tp, {"comment": f"LK_{sig.strat}"})
+        if sig.strat == "M5":
+            self._m5_atr = sig.sl_dist / 8
         await self._upd({"lastMessage": f"{sig.side.upper()} {lots} {symbol} ({sig.strat}) — TP {tp} / SL {sl}"})
 
     # ============================ OWNER (grid) ============================
