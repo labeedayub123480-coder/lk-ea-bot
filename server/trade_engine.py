@@ -516,7 +516,7 @@ class AccountWorker:
                 bid, ask = price["bid"], price["ask"]
                 D = round(bid * settings.SAR_DIST, 5)
                 spec = terminal.specification(symbol) or {}
-                lots = self._fx_lot(info["balance"], spec)
+                lots = settings.SAR_LOT
 
                 if not positions:
                     if orders and time.time() - last_mod < 5:

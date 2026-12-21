@@ -30,6 +30,7 @@ class Settings:
     FX_BALANCE_PER_001 = float(os.environ.get("FX_BALANCE_PER_001", "300"))  # 0.01 lot per $300
     FX_STRATS = os.environ.get("FX_STRATS", "M5B")   # comma list: M5, H4, D1
     SAR_DIST = float(os.environ.get("SAR_DIST", "0.00015"))  # trailing distance as a share of price (video: ~0.65 on gold)
+    SAR_LOT = float(os.environ.get("SAR_LOT", "0.1"))
     FX_MIN_BALANCE = float(os.environ.get("FX_MIN_BALANCE", "100"))
     MIN_DEPOSIT = float(os.environ.get("MIN_DEPOSIT", "100"))
 
