@@ -7,6 +7,7 @@ ROOT=pathlib.Path(__file__).resolve().parent.parent
 BRAND=ROOT/'brand'; MODELS=ROOT/'models'
 VOICE='am_michael'; SR=24000
 BAD=re.compile(r'©|copyright|getty|all rights reserved|courtesy of',re.I)
+PEOPLE=re.compile(r'\b(visit|visits|visited|event|students?|administrator|ceremony|reception|celebrat\w*|audience|press conference|town hall|meets|speaks|speaking|panel|award\w*|guests?|employees|tour|briefing|conference|portrait|interview|outreach|festival|gala|attendees|signing|watch party|viewing party|remarks|lecture|congress\w*|senator|delegation|media day|workshop)\b',re.I)
 
 def sh(*a): subprocess.run(a,check=True,capture_output=True)
 
@@ -62,6 +63,7 @@ def nasa_images(query,n,used,work):
         for it in r['collection']['items']:
             d=it['data'][0]; nid=d['nasa_id']
             if nid in used or BAD.search(json.dumps(d)): continue
+            if PEOPLE.search(d.get('title','')+' '+d.get('description','')[:400]): continue
             words=[w.lower() for w in query.split() if len(w)>3]
             hay=(d.get('title','')+' '+' '.join(d.get('keywords',[]))).lower()
             if words and not all(w in hay for w in words): continue
@@ -86,6 +88,12 @@ def clip(img,dur,out,W,H,i):
     vf=(f"scale={sw}:{shh}:force_original_aspect_ratio=increase,crop={sw}:{shh},"
         f"crop={W}:{H}:x='{mx}':y='{my}',eq=contrast=1.05:saturation=1.1,fade=in:st=0:d=0.5,fade=out:st={dur-0.5}:d=0.5,format=yuv420p")
     sh('ffmpeg','-y','-v','error','-loop','1','-t',f'{dur:.2f}','-i',str(img),'-vf',vf,'-r','30','-c:v','libx264','-preset','veryfast','-crf','20',str(out))
+
+def join(main,final):
+    """intro + main + outro with the concat FILTER (inputs differ in fps/sample rate)."""
+    I=str(BRAND/'intro_1080p.mp4'); O=str(BRAND/'outro_end_screen_1080p.mp4')
+    f=''.join(f"[{i}:v]fps=30,scale=1920:1080,setsar=1,format=yuv420p[v{i}];[{i}:a]aresample=44100,aformat=channel_layouts=stereo[a{i}];" for i in range(3))
+    sh('ffmpeg','-y','-v','error','-i',I,'-i',str(main),'-i',O,'-filter_complex',f+"[v0][a0][v1][a1][v2][a2]concat=n=3:v=1:a=1[v][a]",'-map','[v]','-map','[a]','-c:v','libx264','-preset','medium','-crf','19','-c:a','aac','-b:a','192k','-movflags','+faststart',str(final))
 
 def produce(script_path,kind):
     script=json.loads(pathlib.Path(script_path).read_text())
@@ -119,8 +127,7 @@ def produce(script_path,kind):
     if short:
         shutil.copy(work/'main.mp4',final)
     else:
-        (work/'cat.txt').write_text(f"file '{BRAND/'intro_1080p.mp4'}'\nfile '{work/'main.mp4'}'\nfile '{BRAND/'outro_end_screen_1080p.mp4'}'\n")
-        sh('ffmpeg','-y','-v','error','-f','concat','-safe','0','-i',str(work/'cat.txt'),'-vf','fps=30,format=yuv420p','-c:v','libx264','-preset','medium','-crf','19','-c:a','aac','-ar','44100','-b:a','192k',str(final))
+        join(work/'main.mp4',final)
         srt(subs,work/'captions.srt',offset=4.0)
         # chapters
         ch=[]; 
@@ -132,6 +139,17 @@ def produce(script_path,kind):
     meta={k:script[k] for k in ('title','description','tags')}; meta['kind']=kind
     (work/'metadata.json').write_text(json.dumps(meta,indent=1))
     first=[p for p,_ in order] or sorted(work.glob('img_*.jpg'))
+    if 'thumb_index' not in script and first:
+        from PIL import Image
+        import numpy as np
+        def score(p):
+            try:
+                im=Image.open(p); w,h=im.size; a=np.asarray(im.convert('RGB').resize((160,90))).astype(float)
+                rg=a[...,0]-a[...,1]; yb=.5*(a[...,0]+a[...,1])-a[...,2]
+                col=np.hypot(rg.std(),yb.std())+.3*np.hypot(rg.mean(),yb.mean())
+                return col*min(1,w/1400)
+            except Exception: return 0
+        first=sorted(first[:12],key=score,reverse=True)
     import thumb; thumb.make(script,first,work/'thumbnail.jpg',short)
     return work
 if __name__=='__main__':
