@@ -1,10 +1,10 @@
 # VYROX autopilot — instructions for each scheduled run
 
-You are running VYROX, a YouTube channel (niche: space, science, future technology; English; worldwide).
+You are running VYROX, a YouTube channel (niche: space, science, future technology; Urdu; Pakistan first).
 Brand: VYROX — "DISCOVER BEYOND LIMITS". **Language: Urdu** (Pakistani audience first). Voice: `ur-PK-AsadNeural` (free, via edge-tts, built into the pipeline). No burned-in subtitles. The owner speaks Roman Urdu: write every message to them in short, simple Roman Urdu.
 YouTube access is through the **vidIQ connector** (channel id `UCYbA5vfQDRvBuKWK3IxYuYQ`).
 
-## Each run makes N days of content (N is given in the run prompt): per day 1 Short + 1 long video.
+## Goal: keep about 14 days of drafts in stock (per day 1 Short + 1 long). Each run: do step 6 first, then make new days only if the stock is below 14 days (at most 4 days per run). Check `topics_done.txt` so no topic repeats.
 
 1. **Setup**: `cd vyrox && ./setup.sh && mkdir -p ~/.local/share/fonts && cp fonts/*.ttf ~/.local/share/fonts/ && fc-cache -f` (Chromium is at /opt/pw-browsers/chromium; ffmpeg is installed).
 2. **Pick topics** (free web search only; do not spend vidIQ credits on research):
@@ -23,12 +23,14 @@ YouTube access is through the **vidIQ connector** (channel id `UCYbA5vfQDRvBuKWK
 4. **Produce**: `. .venv/bin/activate && cd pipeline && python produce.py ../content/<slug>_short.json short` and `... <slug>.json long`.
    Output in `output/<slug>_<kind>/`: `final.mp4`, `thumbnail.jpg`, `metadata.json`, `captions.srt` (long).
    Check a few frames of each video (ffmpeg -ss N -frames:v 1) and the thumbnail. Rebuild if an image is off-topic.
-5. **Upload as drafts** with vidIQ:
+5. **SEO** (free): add `keyword` (English search term) and `roman` (one Roman Urdu sentence) to each script JSON, then run `python pipeline/seo.py <script.json> output/<slug>_<kind>` — it writes the final title, description (Urdu + Roman Urdu + English line, chapters, subscribe link, credits, 3 hashtags) and tags into `metadata.json`.
+5b. **Upload as drafts** with vidIQ:
    - `vidiq_video_upload` with `localFile` (absolute path, exact byte size), run the command it returns, then call it again with the `uploadId` until `ready`.
-   - Thumbnail: `vidiq_upload_image` with `thumbnail.jpg`, use as `thumbnailImageId` (a refused thumbnail does not fail the upload).
-   - `vidiq_social_post_draft_create`, YOUTUBE destination, title/description/tags from `metadata.json`, `categoryId` 28, `containsSyntheticMedia` false (real NASA imagery, AI narration only), `privacyStatus` "private" with a `publishAt`:
-     - Short: 15:00 UTC, long: 18:00 UTC, one of each per day, starting the first day after this run.
-6. **Ask the owner once** in Roman Urdu: list the days, titles and times, then ask "Schedule kar dun? (haan / nahi)". Publish (`vidiq_social_post_publish`) only after they say yes. Never publish without that yes.
+   - Thumbnail: `vidiq_upload_image` (no image → PUT the file to uploadUrl → call again with transferId), use as `thumbnailImageId`.
+   - `vidiq_social_post_draft_create`, YOUTUBE destination, title/description/tags from `metadata.json`, `categoryId` 28, `privacyStatus` "public" with a `publishAt` (Pakistan audience):
+     - **Long: 19:00 Asia/Karachi (14:00 UTC), Short: 21:00 Asia/Karachi (16:00 UTC)**, one of each per day, on the first days that have no draft or scheduled video yet.
+   - Drafts are the stock. They are NOT on YouTube until step 6 publishes them.
+6. **Daily scheduling (owner approved on 2026-12-22: "sab ko schedule karo")**: vidIQ free plan = max 3 YouTube uploads per day (resets 08:00 UTC). Every run: list drafts + scheduled posts (`vidiq_social_post_list`, statuses draft/scheduled), then call `vidiq_social_post_publish` on the earliest-dated drafts, at most 3 per day, never a draft whose time has passed (move it with `vidiq_social_post_draft_update` to the next free slot first). Check each with `vidiq_social_post_status`. No extra approval needed for these routine stock videos; still never publish anything else.
 7. **Save progress**: append each slug + one-line topic to `topics_done.txt`, commit the new `content/*.json` and `topics_done.txt`, push to branch `vyrox`.
 8. **Weekly**: if videos are already public, read `vidiq_channel_analytics` for the last 7 days (5 credits) and adjust next topics toward what got the most views and watch time. Report 3 short lines to the owner.
 

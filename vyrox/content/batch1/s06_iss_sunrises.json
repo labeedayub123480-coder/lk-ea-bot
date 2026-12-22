@@ -1,0 +1,55 @@
+{
+ "slug": "s06_iss_sunrises",
+ "lang": "ur",
+ "rate": "+2%",
+ "fallback_query": "International Space Station",
+ "title": "یہاں روز 16 بار سورج نکلتا ہے 🌅 #shorts",
+ "thumbnail_text": [
+  "روز 16 بار",
+  "سورج نکلتا"
+ ],
+ "tags": [
+  "ISS",
+  "International Space Station",
+  "خلائی اسٹیشن",
+  "space urdu",
+  "shorts",
+  "VYROX"
+ ],
+ "hashtags": [
+  "#shorts",
+  "#VYROX",
+  "#Urdu",
+  "#Space",
+  "#Science"
+ ],
+ "description": "سوچیں، ایک دن میں سولہ بار سورج نکلے۔ انٹرنیشنل اسپیس اسٹیشن زمین سے تقریباً چار سو کلومیٹر اوپر ہے۔ یہ تقریباً اٹھائیس ہزار کلومیٹر فی گھنٹہ کی رفتار سے چلتا ہے۔ اور زمین کا ایک چکر تقریباً نوے منٹ میں پورا کر لیتا ہے۔ اس لیے وہاں کے خلاباز روز تقریباً سولہ سورج طلوع اور سولہ غروب دیکھتے ہیں۔",
+ "segments": [
+  {
+   "query": "International Space Station",
+   "text": "سوچیں، ایک دن میں سولہ بار سورج نکلے۔"
+  },
+  {
+   "query": "International Space Station Earth",
+   "text": "انٹرنیشنل اسپیس اسٹیشن زمین سے تقریباً چار سو کلومیٹر اوپر ہے۔"
+  },
+  {
+   "query": "International Space Station orbit",
+   "text": "یہ تقریباً اٹھائیس ہزار کلومیٹر فی گھنٹہ کی رفتار سے چلتا ہے۔"
+  },
+  {
+   "query": "sunrise International Space Station",
+   "text": "اور زمین کا ایک چکر تقریباً نوے منٹ میں پورا کر لیتا ہے۔"
+  },
+  {
+   "query": "astronaut International Space Station",
+   "text": "اس لیے وہاں کے خلاباز روز تقریباً سولہ سورج طلوع اور سولہ غروب دیکھتے ہیں۔"
+  },
+  {
+   "query": "International Space Station",
+   "text": "ایسی ہی حیران کن باتوں کے لیے وائیروکس کو فالو کریں۔"
+  }
+ ],
+ "keyword": "Space Station",
+ "roman": "Space Station par roz 16 dafa sooraj nikalta hai."
+}

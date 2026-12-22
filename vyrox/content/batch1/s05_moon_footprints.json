@@ -1,0 +1,55 @@
+{
+ "slug": "s05_moon_footprints",
+ "lang": "ur",
+ "rate": "+2%",
+ "fallback_query": "Apollo footprint",
+ "title": "چاند پر قدموں کے نشان لاکھوں سال رہیں گے 👣 #shorts",
+ "thumbnail_text": [
+  "قدموں کے",
+  "نشان"
+ ],
+ "tags": [
+  "Apollo",
+  "Moon",
+  "چاند",
+  "Apollo 11 urdu",
+  "shorts",
+  "VYROX"
+ ],
+ "hashtags": [
+  "#shorts",
+  "#VYROX",
+  "#Urdu",
+  "#Space",
+  "#Science"
+ ],
+ "description": "چاند پر انسان کے قدموں کے نشان لاکھوں سال تک ویسے ہی رہ سکتے ہیں۔ انیس سو انہتر میں اپالو گیارہ کے خلاباز چاند پر اترے۔ چاند پر ہوا نہیں ہے، اس لیے وہاں نہ آندھی ہے، نہ بارش۔ جو مٹی کو اڑا سکے، ایسی کوئی چیز وہاں نہیں۔ اس لیے یہ نشان صرف چھوٹے شہابیوں سے آہستہ آہستہ مٹیں گے۔",
+ "segments": [
+  {
+   "query": "Apollo footprint",
+   "text": "چاند پر انسان کے قدموں کے نشان لاکھوں سال تک ویسے ہی رہ سکتے ہیں۔"
+  },
+  {
+   "query": "Apollo 11 Moon",
+   "text": "انیس سو انہتر میں اپالو گیارہ کے خلاباز چاند پر اترے۔"
+  },
+  {
+   "query": "Moon surface Apollo",
+   "text": "چاند پر ہوا نہیں ہے، اس لیے وہاں نہ آندھی ہے، نہ بارش۔"
+  },
+  {
+   "query": "Apollo boot print",
+   "text": "جو مٹی کو اڑا سکے، ایسی کوئی چیز وہاں نہیں۔"
+  },
+  {
+   "query": "Apollo astronaut Moon",
+   "text": "اس لیے یہ نشان صرف چھوٹے شہابیوں سے آہستہ آہستہ مٹیں گے۔"
+  },
+  {
+   "query": "Moon",
+   "text": "ایسی ہی حیران کن باتوں کے لیے وائیروکس کو فالو کریں۔"
+  }
+ ],
+ "keyword": "Moon Landing",
+ "roman": "Chand par insan ke qadmon ke nishan lakhon saal tak kyun rahenge?"
+}
