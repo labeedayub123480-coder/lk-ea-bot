@@ -7,6 +7,7 @@ ROOT=pathlib.Path(__file__).resolve().parent.parent
 BRAND=ROOT/'brand'; MODELS=ROOT/'models'
 VOICE='am_michael'; SR=24000
 BAD=re.compile(r'©|copyright|getty|all rights reserved|courtesy of',re.I)
+CHART=re.compile(r'\b(map|maps|mapping|graph|chart|plot|plots|spectrum|spectra|diagram|infographic|topograph\w*|elevation|false.color|histogram|data|poster|logo|patch|emblem)\b',re.I)
 PEOPLE=re.compile(r'\b(visit|visits|visited|event|students?|administrator|ceremony|reception|celebrat\w*|audience|press conference|town hall|meets|speaks|speaking|panel|award\w*|guests?|employees|tour|briefing|conference|portrait|interview|outreach|festival|gala|attendees|signing|watch party|viewing party|remarks|lecture|congress\w*|senator|delegation|media day|workshop)\b',re.I)
 
 def sh(*a): subprocess.run(a,check=True,capture_output=True)
@@ -63,7 +64,7 @@ def nasa_images(query,n,used,work):
         for it in r['collection']['items']:
             d=it['data'][0]; nid=d['nasa_id']
             if nid in used or BAD.search(json.dumps(d)): continue
-            if PEOPLE.search(d.get('title','')+' '+d.get('description','')[:400]): continue
+            if PEOPLE.search(d.get('title','')+' '+d.get('description','')[:400]) or CHART.search(d.get('title','')+' '+' '.join(d.get('keywords',[]))): continue
             words=[w.lower() for w in query.split() if len(w)>3]
             hay=(d.get('title','')+' '+' '.join(d.get('keywords',[]))).lower()
             if words and not all(w in hay for w in words): continue
@@ -149,7 +150,7 @@ def produce(script_path,kind):
                 col=np.hypot(rg.std(),yb.std())+.3*np.hypot(rg.mean(),yb.mean())
                 return col*min(1,w/1400)
             except Exception: return 0
-        first=sorted(first[:12],key=score,reverse=True)
+        first=sorted(first[:4],key=score,reverse=True)
     import thumb; thumb.make(script,first,work/'thumbnail.jpg',short)
     return work
 if __name__=='__main__':
