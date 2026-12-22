@@ -1,0 +1,6 @@
+kokoro-onnx
+soundfile
+numpy
+requests
+pillow
+playwright

@@ -1,0 +1,48 @@
+{
+ "slug": "voyager1_lightday",
+ "fallback_query": "Voyager 1",
+ "title": "A 1977 Spacecraft Is Now One Light-Day Away \ud83e\udd2f #shorts",
+ "thumbnail_text": [
+  "One Light-Day",
+  "Away"
+ ],
+ "speed": 1.08,
+ "tags": [
+  "Voyager 1",
+  "one light day",
+  "space facts",
+  "NASA",
+  "shorts",
+  "VYROX"
+ ],
+ "hashtags": [
+  "#shorts",
+  "#VYROX",
+  "#Voyager1",
+  "#Space",
+  "#NASA"
+ ],
+ "description": "Voyager 1 reached one light-day from Earth on November 18, 2026 \u2014 the farthest any human-made object has ever travelled.",
+ "segments": [
+  {
+   "query": "Voyager 1",
+   "text": "A spacecraft launched in nineteen seventy-seven just did something no human object has ever done."
+  },
+  {
+   "query": "Pale Blue Dot",
+   "text": "On November eighteenth, twenty twenty-six, Voyager one reached one full light-day from Earth. Almost twenty-six billion kilometers."
+  },
+  {
+   "query": "Deep Space Network antenna",
+   "text": "A message sent at the speed of light now takes twenty-four hours to reach it. Its answer takes another twenty-four hours to come back."
+  },
+  {
+   "query": "Voyager Golden Record",
+   "text": "Its transmitter is about as strong as a fridge light bulb. And it carries a golden record with greetings in fifty-five languages, for anyone who finds it."
+  },
+  {
+   "query": "Voyager interstellar",
+   "text": "Even after it goes silent, it will keep drifting between the stars for millions of years. Follow VYROX for more."
+  }
+ ]
+}
