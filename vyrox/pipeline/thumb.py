@@ -8,14 +8,20 @@ def make(script,imgs,out,short=False):
     if p: src='data:image/jpeg;base64,'+base64.b64encode(p.read_bytes()).decode()
     mark=(ROOT/'brand'/'mark.svg').read_text()
     l1,l2=script['thumbnail_text']
+    ur=script.get('lang')=='ur'
+    ff="Noto Nastaliq Urdu" if ur else "Inter Display"
+    fs,lh=(104,1.55) if ur else (118,0.92)
+    side='right:56px' if ur else 'left:56px'
+    grad='270deg' if ur else '90deg'
+    tt='none' if ur else 'uppercase'
     W,H=1280,720
     html=f"""<html><body style='margin:0'><div style='width:{W}px;height:{H}px;position:relative;overflow:hidden;background:#000;font-family:"Inter Display",Inter'>
 <img src='{src}' style='position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:saturate(1.25) contrast(1.1)'>
-<div style='position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.92) 0%,rgba(0,0,0,.55) 48%,rgba(0,0,0,0) 75%)'></div>
-<div style='position:absolute;left:56px;top:0;bottom:0;width:720px;display:flex;flex-direction:column;justify-content:center'>
-<div style='font:900 118px/0.92 "Inter Display";color:#fff;text-transform:uppercase;text-shadow:0 6px 30px rgba(0,0,0,.8)'>{l1}</div>
-<div style='font:900 118px/0.92 "Inter Display";color:#4FC3FF;text-transform:uppercase;text-shadow:0 0 30px rgba(30,144,255,.6)'>{l2}</div></div>
-<div style='position:absolute;right:26px;top:22px;width:96px'>{mark}</div>
+<div style='position:absolute;inset:0;background:linear-gradient({grad},rgba(0,0,0,.92) 0%,rgba(0,0,0,.55) 48%,rgba(0,0,0,0) 75%)'></div>
+<div dir='{"rtl" if ur else "ltr"}' style='position:absolute;{side};top:0;bottom:0;width:720px;display:flex;flex-direction:column;justify-content:center'>
+<div style='font-weight:900;font-size:{fs}px;line-height:{lh};font-family:&quot;{ff}&quot;;color:#fff;text-transform:{tt};text-shadow:0 6px 30px rgba(0,0,0,.9),0 0 4px #000'>{l1}</div>
+<div style='font-weight:900;font-size:{fs}px;line-height:{lh};font-family:&quot;{ff}&quot;;color:#4FC3FF;text-transform:{tt};text-shadow:0 0 30px rgba(30,144,255,.6),0 0 4px #000'>{l2}</div></div>
+<div style='position:absolute;{"left" if ur else "right"}:26px;top:22px;width:96px'>{mark}</div>
 <div style='position:absolute;left:0;right:0;bottom:0;height:10px;background:linear-gradient(90deg,#0B3DFF,#5cc8ff,#C0C8D4)'></div></div></body></html>"""
     async def r():
         async with async_playwright() as pw:

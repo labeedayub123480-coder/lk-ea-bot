@@ -1,24 +1,25 @@
 # VYROX autopilot — instructions for each scheduled run
 
 You are running VYROX, a YouTube channel (niche: space, science, future technology; English; worldwide).
-Brand: VYROX — "DISCOVER BEYOND LIMITS". The owner speaks Roman Urdu: write every message to them in short, simple Roman Urdu.
+Brand: VYROX — "DISCOVER BEYOND LIMITS". **Language: Urdu** (Pakistani audience first). Voice: `ur-PK-AsadNeural` (free, via edge-tts, built into the pipeline). No burned-in subtitles. The owner speaks Roman Urdu: write every message to them in short, simple Roman Urdu.
 YouTube access is through the **vidIQ connector** (channel id `UCYbA5vfQDRvBuKWK3IxYuYQ`).
 
 ## Each run makes N days of content (N is given in the run prompt): per day 1 Short + 1 long video.
 
-1. **Setup**: `cd vyrox && ./setup.sh` (Chromium is at /opt/pw-browsers/chromium; ffmpeg is installed).
+1. **Setup**: `cd vyrox && ./setup.sh && mkdir -p ~/.local/share/fonts && cp fonts/*.ttf ~/.local/share/fonts/ && fc-cache -f` (Chromium is at /opt/pw-browsers/chromium; ffmpeg is installed).
 2. **Pick topics** (free web search only; do not spend vidIQ credits on research):
    - Look for what is new/trending this week in space, astronomy, physics, future tech (NASA, ESA, JPL news, big launches, telescope images, discoveries).
    - Mix in evergreen high-interest topics (black holes, Mars, exoplanets, the Sun, Moon missions, the universe's scale).
    - Never repeat anything in `topics_done.txt`. Every video must have a different topic and a different angle.
    - The topic must have good NASA imagery (check `https://images-api.nasa.gov/search?q=...&media_type=image`).
-3. **Write scripts** as JSON in `content/<slug>.json` (long) and `content/<slug>_short.json` (Short); copy the shape of `content/voyager1_lightday.json` and `content/voyager1_lightday_short.json`.
+3. **Write scripts in natural, simple Pakistani Urdu (Urdu script)** with `"lang":"ur"`, as JSON in `content/<slug>.json` (long) and `content/<slug>_short.json` (Short); copy the shape of `content/voyager1_urdu_short.json` (Short) and `content/voyager1_lightday.json` (long; add `"lang":"ur"`).
+   - Hooks that work for Pakistani viewers: a surprising question in the first line, a Pakistan/Urdu/Islamic-world connection when it is TRUE, everyday comparisons (cricket ground, Lahore to Karachi distance).
    - Verify every fact with a web search before writing it. No made-up numbers, no clickbait that the video does not deliver.
    - Long: 1,200–1,500 words, 9–12 segments with a `chapter` each, a strong first 15 seconds (hook + promise), story structure, a payoff at the end, CTA to subscribe.
    - Short: 110–140 words, first sentence is the hook, `speed` 1.08.
-   - Write numbers as words in `text` (the voice reads them better). `query` = 2–3 words that appear in NASA image titles (test them).
-   - Title: under 70 characters, curiosity + clear subject, no false claims. Short titles end with `#shorts`.
-   - `thumbnail_text`: two short lines, 2–3 words each.
+   - Write numbers as Urdu words in `text`. `query` = 2–3 words that appear in NASA image titles (test them).
+   - Title: under 70 characters, Urdu + one English keyword (e.g. "Voyager 1", "Black Hole"), curiosity + clear subject, no false claims. Short titles end with `#shorts`.
+   - `thumbnail_text`: two short Urdu lines, 2–3 words each.
 4. **Produce**: `. .venv/bin/activate && cd pipeline && python produce.py ../content/<slug>_short.json short` and `... <slug>.json long`.
    Output in `output/<slug>_<kind>/`: `final.mp4`, `thumbnail.jpg`, `metadata.json`, `captions.srt` (long).
    Check a few frames of each video (ffmpeg -ss N -frames:v 1) and the thumbnail. Rebuild if an image is off-topic.
