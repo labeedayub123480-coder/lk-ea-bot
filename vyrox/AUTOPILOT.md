@@ -30,7 +30,15 @@ YouTube access is through the **vidIQ connector** (channel id `UCYbA5vfQDRvBuKWK
    - `vidiq_social_post_draft_create`, YOUTUBE destination, title/description/tags from `metadata.json`, `categoryId` 28, `privacyStatus` "public" with a `publishAt` (Pakistan audience):
      - **Long: 19:00 Asia/Karachi (14:00 UTC), Short: 21:00 Asia/Karachi (16:00 UTC)**, one of each per day, on the first days that have no draft or scheduled video yet.
    - Drafts are the stock. They are NOT on YouTube until step 6 publishes them.
-6. **Daily scheduling (owner approved on 2026-12-22: "sab ko schedule karo")**: vidIQ free plan = max 3 YouTube uploads per day (resets 08:00 UTC). Every run: list drafts + scheduled posts (`vidiq_social_post_list`, statuses draft/scheduled), then call `vidiq_social_post_publish` on the earliest-dated drafts, at most 3 per day, never a draft whose time has passed (move it with `vidiq_social_post_draft_update` to the next free slot first). Check each with `vidiq_social_post_status`. No extra approval needed for these routine stock videos; still never publish anything else.
+6. **Daily scheduling (owner approved on 2026-12-22: "sab ko schedule karo")**: vidIQ free plan = max 3 YouTube uploads per day (resets 08:00 UTC).
+   - `vidiq_social_post_list` does NOT show drafts, and `vidiq_social_post_draft_get` shows `scheduledFor: null` even when a time is saved. So use **`drafts_queue.json`** as the stock list.
+   - Take the earliest entries with `status: "draft"`, at most 3 per day. For each:
+     1. `vidiq_social_post_draft_update` with `destinations:[{platform:"YOUTUBE", platformAccountId:"UCYbA5vfQDRvBuKWK3IxYuYQ", publishAt:<entry publishAt>, privacyStatus:"public", containsSyntheticMedia:false}]`. If the time has passed, use the next free 19:00 (long) / 21:00 (Short) Asia/Karachi slot and update the file. Check the result shows `scheduledFor` = that time.
+     2. `vidiq_social_post_publish` with the revision returned in step 1 (never an older revision: a draft without a time would go public at once).
+     3. `vidiq_social_post_status`; when completed set the entry `status:"scheduled"` and add `videoId`.
+   - If the publish says the daily limit is reached, stop and leave the rest for tomorrow.
+   - No extra approval needed for these routine stock videos; never publish anything else.
+   - When you create new drafts in step 5b, add them to `drafts_queue.json`.
 7. **Save progress**: append each slug + one-line topic to `topics_done.txt`, commit the new `content/*.json` and `topics_done.txt`, push to branch `vyrox`.
 8. **Weekly**: if videos are already public, read `vidiq_channel_analytics` for the last 7 days (5 credits) and adjust next topics toward what got the most views and watch time. Report 3 short lines to the owner.
 
