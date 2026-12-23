@@ -32,7 +32,8 @@ YouTube access is through the **vidIQ connector** (channel id `UCYbA5vfQDRvBuKWK
    - Drafts are the stock. They are NOT on YouTube until step 6 publishes them.
 6. **Daily scheduling (owner approved on 2026-12-22: "sab ko schedule karo")**: vidIQ free plan = max 3 YouTube uploads per day (resets 08:00 UTC).
    - `vidiq_social_post_list` does NOT show drafts, and `vidiq_social_post_draft_get` shows `scheduledFor: null` even when a time is saved. So use **`drafts_queue.json`** as the stock list.
-   - Take the earliest entries with `status: "draft"`, at most 3 per day. For each:
+   - First call `vidiq_social_post_list` (platforms YOUTUBE, no status filter): posts already sent DO show there. Skip every queue entry whose postId is listed (it is already scheduled/published), even if the file still says "draft" (a push may have failed).
+   - Take the earliest remaining entries with `status: "draft"`, at most 3 per day. For each:
      1. `vidiq_social_post_draft_update` with `destinations:[{platform:"YOUTUBE", platformAccountId:"UCYbA5vfQDRvBuKWK3IxYuYQ", publishAt:<entry publishAt>, privacyStatus:"public", containsSyntheticMedia:false}]`. If the time has passed, use the next free 19:00 (long) / 21:00 (Short) Asia/Karachi slot and update the file. Check the result shows `scheduledFor` = that time.
      2. `vidiq_social_post_publish` with the revision returned in step 1 (never an older revision: a draft without a time would go public at once).
      3. `vidiq_social_post_status`; when completed set the entry `status:"scheduled"` and add `videoId`.
